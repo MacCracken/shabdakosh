@@ -1,79 +1,109 @@
 # shabdakosh — Roadmap
 
-> What ships next, in what order, against which gates. Live state is in [`state.md`](state.md).
-> **Every open item lives here.** There is no separate backlog: `backlog.md` was folded into this
-> file in 3.1.2, and an item leaves this file when it ships (its record is the CHANGELOG).
+> What ships next, in what order, against which gates. Live state is in [`state.md`](state.md),
+> shipped work in [`CHANGELOG.md`](../../CHANGELOG.md), and the reasons in [`docs/adr/`](../adr/).
+> **Every open item lives here**, and an item leaves this file when it ships.
 
-The port shipped straight to **v3.0.0** (full parity with the Rust 2.x surface), so the original
-v0.x/v1.0 sequencing collapsed into a single parity milestone.
+**Build and test:** `cyrius deps`, `cyrius build src/main.cyr build/shabdakosh`,
+`cyrius test tests`, `cyrius fuzz`, `cyrius bench`, `cyrius distlib`. After a change to `data/`:
+`cyrius build programs/gen_cmudict.cyr build/gen_cmudict && ./build/gen_cmudict`.
 
-## Release criteria (v3.0.0)
+**Rules a change must meet.** `CLAUDE.md` has them. The one that shapes this list: accuracy decides
+whether a result is right, not the Rust original ([ADR
+005](../adr/005-accuracy-over-rust-parity.md)).
 
-- [x] Rust → Cyrius surface parity verified (function-level against `rust-old/`; every module ✅ or consciously dropped)
-- [x] Test coverage adequate for the surface area (689 assertions at the 3.0.0 gate; 1,426 / 28 suites after M3)
-- [x] Benchmarks captured in [`docs/benchmarks.md`](../benchmarks.md)
-- [x] At least one downstream consumer green (`dist/shabdakosh.cyr` linked + exercised by a consumer smoke)
-- [x] CHANGELOG complete (3.0.0 entry)
-- [x] Security audit pass ([`docs/audit/2026-07-05-audit.md`](../audit/2026-07-05-audit.md) — 9 findings, all fixed + regression-tested)
+Older texts name two milestones that stood here: **M2**, the perfect-hash static dictionary, is in
+the CHANGELOG under 3.1.2, and **M3**, the retirement of `rust-old/`, under 3.1.3 and 3.1.4.
 
-## Milestones
+## Start here
 
-### M0 — Port scaffold (v0.1.0) — ✅ shipped 2026-07-05
+### 1. Add the CMU dictionary's copyright notice
 
-- `cyrius port` scaffold landed
-- Rust source moved to `rust-old/`
-- Doc-tree per [first-party-documentation.md](https://github.com/MacCracken/agnosticos/blob/main/docs/development/applications/first-party-documentation.md)
+**Wrong today.** The word list comes from the CMU Pronouncing Dictionary. [Its
+licence](https://raw.githubusercontent.com/cmusphinx/cmudict/master/LICENSE) allows use and change
+on two conditions: source copies keep the copyright notice, the conditions and the disclaimer, and
+binary copies carry them in their documentation. `data/cmudict-5k.txt` says "Derived from CMU
+Pronouncing Dictionary", but the name Carnegie Mellon and the licence text appear in no other file
+of this repository, nor anywhere in shabda, vansh, hoosh or dhvani, which take the word list from
+here. This is a plain reading of a short licence, not legal advice.
 
-### M1 — Full parity port (v3.0.0) — ✅ shipped 2026-07-05
+**Approach.** Put the exact text in a file of its own at the root, and in the header of
+`data/cmudict-5k.txt`. Have `programs/gen_cmudict.cyr` write it as comments at the top of
+`_cmudict_data.cyr` and `_static_phf_data.cyr`. `cyrius distlib` keeps comments, so it then travels
+inside `dist/shabdakosh.cyr` into every consumer. Name the file in the README's licence section. A
+finished program does not show the comments, so tell shabda, vansh, hoosh and dhvani to carry the
+text in their own documentation.
 
-Every Rust module ported function-for-function to CYRIUS and cross-checked against `rust-old/`:
-error/arpabet/ipa/entry/morphology/syllable/notation, the dictionary keystone + coverage/stream/
-trie/heteronym/g2p/static_dict, all format codecs (CMUdict/IPA/PLS/SSML/JSON/binary), lazy (mmap),
-detect + validate (varna), and the WASM surface. Base CMUdict data generated as a single `.cyr` module (`_cmudict_data.cyr`).
-distlib bundle built + consumer-verified. See [`state.md`](state.md) for the per-module ledger.
+**First step.** Copy the LICENSE file from the link above, unchanged ("Copyright (C) 1993-2015
+Carnegie Mellon University"), and add it to what the generator writes.
 
-### M2 — The perfect-hash static dictionary (v3.1.2) — ✅ shipped 2026-11-17
+**Done when** a search of `dist/shabdakosh.cyr` for "Carnegie Mellon" finds the notice, CI fails
+when it does not, and the regenerated modules differ from today's only in the comments.
 
-The one feature the port had left below the Rust's fidelity. `static_dict` was a lazily built
-singleton over `shbdk_dict_english()` because CYRIUS had no const-eval to bake a `phf` table. The
-gate turned out to be answered upstream: cyrius archived the const-eval proposal at 6.7.2, when
-`const fn` landed, and its roadmap keeps a `#phf` builtin only "if a filed need remains that
-`const fn` + the generated-`.cyr` idiom do not cover". The generated-`.cyr` idiom covers it, exactly
-as `build.rs` + `phf_codegen` did for the Rust: `programs/gen_cmudict.cyr` now also writes a CHD
-perfect hash (`_static_phf_data.cyr`, scheme in `src/dictionary/phf.cyr`). The first lookup went
-from ~8.7 ms to ~33 µs.
+### 2. Grow the word list by how often words are used
 
-Shipped alongside: `fuzz/parsers.fcyr`, a real fuzz harness over every untrusted-input parser (it
-replaced the scaffold stub and runs in CI), which found and fixed one round-trip defect.
+**Wrong today.** The list has 10,617 words. "heard", "himself", "nothing", "eyes", "better" and
+"together" are not among them. On 15 public-domain books, 1.93 million running words, it covers
+80.5 %; the full CMU dictionary covers 98.1 % (2026-12-22). shabda has to guess the rest from their
+spelling and is wrong about half the time, so about one spoken word in fifteen has a wrong sound.
 
-### M3 — Retire `rust-old/` — ✅ done 2026-11-17 (sweep in 3.1.3, tree removed in 3.1.4)
+**Approach.** Take pronunciations only from [the CMU
+dictionary](https://raw.githubusercontent.com/cmusphinx/cmudict/master/cmudict.dict) (126,052
+different words), and add the most frequent missing words. Count them in public-domain texts, so
+that no frequency list with a licence of its own is needed. Leave out rare names, and keep names
+that occur in ordinary text. Chosen on half of the books and tested on the other half:
 
-The bar changed for this milestone: **the Rust original is the list of capabilities the port must
-have; accuracy decides whether a result is right** ([ADR 005](../adr/005-accuracy-over-rust-parity.md)).
-It now lives only at tag `3.1.3`: `git show 3.1.3:rust-old/<path>`.
+| Words added | Running words covered |
+|---|---|
+| none | 80.5 % (all 15 books) |
+| 2,000 | 91.2 to 92.4 % |
+| 5,000 | 93.9 to 94.9 % |
+| 10,000 | 95.5 to 96.3 % |
 
-1. ✅ **The function-for-function sweep** (2026-11-17). Seven parallel reviews ran the same inputs
-   through a built copy of the Rust crate and through the port: the full English dump, every
-   export, the formats' edge cases, the API surface, and the Rust's 178 unit, 53 integration and
-   27 doc tests. Every missing capability was ported, every port defect fixed, and every Rust
-   inaccuracy corrected (the CHANGELOG's 3.1.3 entry lists them). The 53 Rust integration tests are
-   `tests/integration.tcyr`, one test group each.
-2. ✅ **The open decisions are settled**, each by what is accurate:
-   - `validate()` affricates and `IY` are fixed; the rest is varna's inventory (see below).
-   - ARPABET notation parse reads stress digits.
-   - CMUdict words are trimmed after their `(n)` marker and an empty word is refused.
-   - Phonotactics covers every language varna profiles.
-   - A frequency must be 0.0–1.0, so -1.0 is no longer a frequency that collides with "none".
-3. ✅ **`rust-old/` removed** in 3.1.4 (after the 3.1.3 tag, with the maintainer's go-ahead). Source, test and
-   bench comments cite the Rust files as `3.1.3:rust-old/<path>`, git's own spelling of a file at a
-   tag, and CLAUDE.md, CONTRIBUTING, the ADRs and the guides point there too. The historical records
-   (CHANGELOG entries, the 2026-07-05 audit) keep the paths they were written with.
+**What it costs.** A word takes about 30 bytes of data and 5 of hash table. With 10,000 more,
+`_cmudict_data.cyr` goes from 324 KB to about 630 KB, under the 1 MB that `cyrius distlib` reads of
+one module. The bundle goes from 702 KB to about 1.06 MB, and the hash table, 56 KB today, doubles.
+Programs grow by about 0.3 MB.
+
+**First step.** A small program beside `gen_cmudict.cyr` that reads word counts and the CMU file,
+and prints the additions in the format of `data/`. Begin with the first 2,000 and read through them
+by eye.
+
+**Done when**
+
+- coverage of text the words were not chosen from is at least 95 %, which takes about 10,000 words,
+  and "heard", "hears", "himself", "eyes" and "nothing" are in;
+- no existing entry changes, and the generator still refuses a bad line;
+- the time to build the dictionary (8.8 ms today), the lookup time and the size of the bundle are in
+  [`docs/benchmarks.md`](../benchmarks.md), before and after;
+- the header of `data/cmudict-5k.txt` gives the true number of words and says how they were chosen;
+- each consumer (shabda, vansh, hoosh, dhvani) has been built against the new bundle before the
+  release.
+
+**Needs** the copyright notice first. Tell shabda when it ships: its measurements start again from
+the new list. **Tried:** the list was cut to 10,617 words in the Rust original, and at 283 KB the
+module was over the limit of that time, 256 KB.
+
+## Waiting
+
+- **A denser packing of the word data.** Waits for a decision to go beyond about 25,000 words. A
+  phoneme is stored as a decimal number and a comma ("34,10,43"). One character for each would bring
+  a word's data from 30 bytes to about 20, so 40,000 words would fit where 25,000 fit now. First
+  step: change the encoder in `gen_cmudict.cyr` and the reader in `cmudict.cyr` together. Done when
+  a dump of all entries is identical and `_cmudict_data.cyr` is at least 30 % smaller.
+- **Stress from IPA, X-SAMPA, PLS and SSML.** Waits for a program that loads such a dictionary for
+  speech; shabda's roadmap lists it. The readers drop the marks ˈ and ˌ, so those words have no
+  stress and shabda guesses it. CMUdict data has had its stress since 3.2.0.
+- **A lookup that takes an Allocator.** shabda has asked for it. Waits for the next release that
+  changes `src/dictionary/mod.cyr`. shabda keeps a copy of the lookup, `_shabda_dict_entry_a`,
+  because `shbdk_dict_lookup_entry` allocates its key on the default heap. Done when shabda can drop
+  the copy.
 
 ## Gated on something outside this repository
 
 - **varna's English inventory lacks four phonemes**: the NURSE vowel `ɜ` (or `ɜː`) and the
   diphthongs `aɪ`, `aʊ`, `ɔɪ`. They are the whole of `validate()`'s remaining 3,113 flags on the
-  English dictionary ([architecture note 001](../architecture/001-phoneme-ipa-bridge-and-validation.md)).
+  English dictionary ([note 001](../architecture/001-phoneme-ipa-bridge-and-validation.md)).
   This is varna's data to add. **Filed upstream** (2026-11-17) as varna
   `docs/development/issues/2026-11-17-english-inventory-lacks-nurse-and-three-diphthongs.md`, with a
   repro. When varna ships the fix: bump `[deps.varna]`, add `ɜ` ↔ `ɝ` to
@@ -82,9 +112,10 @@ It now lives only at tag `3.1.3`: `git show 3.1.3:rust-old/<path>`.
   - **Script ranges cover part of each Unicode script**
     (varna `docs/development/issues/2026-11-17-script-ranges-cover-part-of-each-unicode-script.md`).
     Measured against Unicode 17.0 `Scripts.txt`: Latin has 450 of 1,492 code points, so Vietnamese
-    (`1E00–1EFF`), IPA (`0250–02B8`) and fullwidth letters detect as no script, while `×` / `÷` count as
-    Latin. Han misses 33,047, Kana its halfwidth forms, and Arabic, Cyrillic, Greek and Egyptian
-    hundreds each. The proposal is to generate the ranges from `Scripts.txt` + `ScriptExtensions.txt`.
+    (`1E00–1EFF`), IPA (`0250–02B8`) and fullwidth letters detect as no script, while `×` / `÷`
+    count as Latin. Han misses 33,047, Kana its halfwidth forms, and Arabic, Cyrillic, Greek and
+    Egyptian hundreds each. The proposal is to generate the ranges from `Scripts.txt` +
+    `ScriptExtensions.txt`.
   - **Japanese is registered with Kana only**
     (varna `docs/development/issues/2026-11-17-japanese-registry-lists-only-kana.md`). A kanji word
     never hints `ja`. Also, varna's `Kana` holds Hiragana, where ISO 15924 `Kana` is Katakana only.
@@ -105,14 +136,25 @@ It now lives only at tag `3.1.3`: `git show 3.1.3:rust-old/<path>`.
   - **svara**: shabdakosh uses only svara's `SVARA_PH_*` ordinals and its phoneme classes, but folds
     the whole synthesis bundle. A phoneme-only svara sub-bundle would be svara's to ship.
 
+## Looked at and not worth it
+
+- **Other dictionaries**, WikiPron for one: other phoneme sets, share-alike or unclear licences, and
+  the CMU list already has almost every common word that is missing.
+- **All 126,052 CMU words in the bundle:** about 3.8 MB of source for each consumer, and the last
+  100,000 add under 2 % of running text. A consumer that wants them can load them from a file in the
+  binary format.
+- **A ready-made list of word frequencies:** many forbid reuse, and counting public-domain text
+  gives the same order.
+
 ## By design (not gaps)
 
 - **JSON is bayan, and phonemes serialize as `SVARA_PH_*` ints**, not the Rust crate's enum
   strings. Valid, standard JSON in the CYRIUS-native schema; no AGNOS consumer wants the old one.
   ([ADR 004](../adr/004-cyrius-port-decisions.md))
 - **Binary is the CYRIUS format** (hand-rolled, replacing postcard), reusing the `SHBD` magic and
-  version 1; version 2 (3.2.0) adds lexical stress and is written only when a dictionary has it. There are no Rust `.bin` blobs in the AGNOS world; the decoder is bounds-checked
-  either way. (ADR 004)
+  version 1; version 2 (3.2.0) adds lexical stress and is written only when a dictionary has it.
+  There are no Rust `.bin` blobs in the AGNOS world; the decoder is bounds-checked either way.
+  (ADR 004)
 - **`detect.cyr` keeps its own insertion sort** rather than the keystone's `_shbdk_msort`: it sorts
   a handful of language codes, and the module is self-contained so its suite links without the
   dictionary tier.
@@ -133,3 +175,12 @@ It now lives only at tag `3.1.3`: `git show 3.1.3:rust-old/<path>`.
   subcommand maps onto library calls (import / export: the `shbdk_load_*` / `shbdk_parse_*` and
   `shbdk_to_*` / `shbdk_save_*` functions; `merge`, `diff`, `coverage`, `info`: their `shbdk_dict_*`
   functions), and the benches are `benches/hotpath.bcyr`.
+
+## Small corrections to make
+
+- `README.md`: the badge says 3.0.0, and the opening says "v3.0.0 is a full-parity CYRIUS port". The
+  release is 3.2.0.
+- `docs/development/state.md`, "Fuzzing": two parity breaks are "tolerated with a comment (roadmap,
+  *Open decisions* 2 and 3)". Both were settled in 3.1.3, and `fuzz/parsers.fcyr` tolerates nothing
+  now.
+- `CLAUDE.md` calls this file "milestones". It holds open work.
