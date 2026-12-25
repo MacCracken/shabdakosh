@@ -69,7 +69,7 @@ fn b_static_first() { return shbdk_static_lookup("the"); }
 fn b_static_hit() { return shbdk_static_lookup("the"); }
 # Lookup of a word the static dictionary does not have.
 fn b_static_miss() { return shbdk_static_lookup("zzzznotword"); }
-# Lookup with capitals: the dictionary lookup copies to lowercase, the static one folds.
+# Lookup with capitals: the dictionary lookup lowercases first, the static one folds.
 fn b_lookup_hit_caps() { return shbdk_dict_lookup(_dict, "The"); }
 # The static lookup of the same capitalised word.
 fn b_static_hit_caps() { return shbdk_static_lookup("The"); }
@@ -127,4 +127,4 @@ fn main() {
 }
 
 var r = main();
-syscall(60, r);
+syscall(SYS_EXIT, r);

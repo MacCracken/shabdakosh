@@ -5,7 +5,7 @@
 # and the map itself bought nothing observable. This port keeps the mmap path
 # (MAXIMAL scope): open() maps the file read-only and decodes from the mapping,
 # but falls back to a plain file_read_all load when mmap is unavailable (the AGNOS
-# target — lib/mmap.cyr's cyr_mmap returns -1 there) or fails. Either way the
+# target — lib/mmap.cyr's cyr_mmap returns -1 there) or refused. Either way the
 # decoded dict is byte-identical, and a "lazy dict" handle IS a plain dict handle
 # usable with every shbdk_dict_* accessor (the Rust accessors just delegate to
 # self.dict, so the shbdk_lazy_* methods below are 1:1 aliases).

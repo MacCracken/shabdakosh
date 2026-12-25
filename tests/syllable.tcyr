@@ -152,4 +152,4 @@ assert_eq(_sy_lens(shbdk_syllabify(_pv(SVARA_PH_VOWEL_A, SVARA_PH_FRIC_PALATAL_C
         X, X, X))), 22, "falling sonority splits");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

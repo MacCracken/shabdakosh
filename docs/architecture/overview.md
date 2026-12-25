@@ -42,7 +42,7 @@ shabdakosh/
 │       ├── syllable.cyr            — Syllable / StressLevel + syllabify (Maximal Onset)
 │       │
 │       │  ── L2 generated base data ──
-│       ├── _cmudict_data.cyr       — packed-string pieces + count + accessor (~324 KB)
+│       ├── _cmudict_data.cyr       — packed-string pieces + count + accessor (~326 KB)
 │       ├── cmudict.cyr             — loads the data into a lib/hashmap at runtime
 │       │
 │       │  ── L3 keystone ──
@@ -74,7 +74,8 @@ shabdakosh/
 │       └── validate.cyr            — inventory + phonotactics validation vs varna
 │   └── wasm.cyr                    — WasmDict: 12 thin JSON-boundary wrappers over the dict
 │
-├── data/cmudict-5k.txt            — base-dictionary source of truth (300 KB, 10,692 lines)
+├── data/cmudict-5k.txt            — base-dictionary source of truth (302 KB, 10,728 lines)
+├── LICENSE-CMUDICT                 — the CMU dictionary's notice; the generator writes it into its output
 ├── programs/gen_cmudict.cyr        — codegen: data → _cmudict_data.cyr (the build.rs port)
 ├── benches/hotpath.bcyr           — cyrius bench (criterion replacement)
 ├── tests/*.tcyr                    — per-module suites (cyrius test tests)
@@ -96,7 +97,7 @@ the base map, both are `lib/hashmap` for O(1) access.
 ```
 word ("hello")
   │
-  └─→ shbdk_dict_lookup(d, word)            (overlay → base, lowercase fast-path)
+  └─→ shbdk_dict_lookup(d, word)            (overlay → base; capitals fold in a stack buffer)
         │
         ├─ user overlay  (lib/hashmap)       ← application overrides, checked first
         └─ base dict     (lib/hashmap)        ← 10,617 generated entries
@@ -108,7 +109,7 @@ word ("hello")
                           └── region:    code (sentinel = none)
                     │
   notation out ─────┴─→ shbdk_notation_render(SHBDK_NOTATION_XSAMPA, phonemes)  → "k { t"
-                       shbdk_phonemes_to_ipa(phonemes)          → "hɛloʊ"
+                       shbdk_phonemes_to_ipa(phonemes)          → "həloʊ"
                        shbdk_phoneme_to_arpabet(ph)             → "AH0"
 
 Fallible calls return a payload pointer (0 == none) or write to an out-param;
@@ -141,7 +142,7 @@ cyrius-unicode precedent). Runtime `.txt`/`.cyml` parse was rejected (256 KB /
 256-entry parser caps, no asset-path story — see `state.md`).
 
 ```
-data/cmudict-5k.txt          10,692 lines: "WORD  PH1 PH2", "WORD(n)  …" variants,
+data/cmudict-5k.txt          10,728 lines: "WORD  PH1 PH2", "WORD(n)  …" variants,
   │                          ";;; @freq=" / ";;; @region=" annotations
   │
 programs/gen_cmudict.cyr     includes src/arpabet.cyr and REUSES its mapping —
@@ -169,12 +170,12 @@ use them; stdlib folds (hashmap, bayan, sakshi, tagged, …) auto-resolve from
 ```
 shabdakosh
   │
-  ├── svara chain (git dep [deps.svara], tag 3.5.4, pulls dist/svara.cyr)
+  ├── svara chain (git dep [deps.svara], tag 3.15.0, pulls dist/svara.cyr)
   │     lib/hisab.cyr → lib/goonj.cyr → lib/naad.cyr → lib/svara.cyr
   │     └── SVARA_PH_* phoneme identities (the PhonemeEvent-compat contract) +
   │         the transitive backend chain (sakshi rides along)
   │
-  ├── varna (git dep [deps.varna], tag 2.4.1, pulls dist/varna.cyr)
+  ├── varna (git dep [deps.varna], tag 2.7.0, pulls dist/varna.cyr)
   │     lib/varna.cyr — phoneme inventories + phonotactics + script ranges.
   │     Self-contained bundle; bare module-prefixed symbols (phoneme_*/script_*),
   │     NOT varna_-prefixed — links cleanly alongside svara, no collision.
@@ -184,7 +185,8 @@ shabdakosh
         syscalls, string, alloc, str, fmt, vec, io, args, assert, fnptr, atomic,
         sakshi (errors), math, ganita, tagged (Option-shaped returns),
         hashmap (the hashbrown replacement — base + overlay maps),
-        bayan (JSON DOM codecs), mmap (LazyDict), bench.
+        bayan (JSON DOM codecs), unicode/{casefold,categories,properties}
+        (lowercase, whitespace, punctuation), mmap (LazyDict), bench, slice, result.
 ```
 
 There are no Rust-style feature flags. What Rust gated behind `std` / `json` /
@@ -198,13 +200,13 @@ svara code is DCE-eligible (`CYRIUS_DCE=1`).
 into a single shipped artifact:
 
 ```
-dist/shabdakosh.cyr    ~460 KB, v3.0.0 — the whole library in one file
-dist/shabdakosh.deps   sidecar listing the stdlib folds this bundle needs (hisab/goonj/naad)
+dist/shabdakosh.cyr    ~714 KB — the whole library in one file
+dist/shabdakosh.deps   sidecar listing the stdlib fold this bundle asks for (unicode)
 ```
 
 The generated cmudict data is a single `_cmudict_data.cyr` (toolchain 6.4.10 raised
 distlib's per-module read cap to 1 MB, retiring the earlier sharding). The auto-generated `.deps` sidecar lists
-only the hisab/goonj/naad leaves (a distlib heuristic); consumers therefore
+only what a compile of the bundle found missing beside its dependencies; consumers therefore
 declare `shabdakosh + svara + varna` deps plus the stdlib folds explicitly. A
 consumer-side smoke (svara chain + varna + `dist/shabdakosh.cyr`) links and runs:
 `shbdk_dict_english()` loads all 10,617 entries, detect → `Latn`, wasm lookup →
@@ -238,7 +240,7 @@ JSON IPA.
   round-trips; the binary deserializer bounds-checks all attacker-controlled
   length/count fields.
 - **Dictionary-first, O(1) base lookup** — known-correct entries over algorithmic
-  guessing; `lib/hashmap` for the base dict (~135 ns/hit, alloc-free fast-path).
+  guessing; `lib/hashmap` for the base dict (~150 ns/hit, no allocation).
   The user overlay is a hashmap too (CYRIUS has no ordered map); sorted export
   lives in the format layer (sort-on-export).
 - **Additive enums** — the Rust `#[non_exhaustive]` invariant carries over: every
@@ -268,7 +270,8 @@ JSON IPA.
 dist/shabdakosh.cyr
   ├─→ shabda   — G2P engine (dictionary lookup + rules fallback)
   ├─→ dhvani   — audio engine (pronunciation for TTS)
-  └─→ vansh    — voice AI shell (user-facing pronunciation overrides)
+  ├─→ vansh    — voice AI shell (user-facing pronunciation overrides)
+  └─→ hoosh    — LLM gateway (through shabda)
 ```
 
 ## Quick Start

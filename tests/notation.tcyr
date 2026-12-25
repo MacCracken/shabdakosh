@@ -174,4 +174,4 @@ assert_eq(shbdk_notation_str_to_phoneme(SHBDK_NOTATION_XSAMPA, "r"), SVARA_PH_TR
 assert_eq(shbdk_notation_str_to_phoneme(SHBDK_NOTATION_XSAMPA, "r\\"), SVARA_PH_APPROX_R, "r\\ is the approximant");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

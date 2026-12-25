@@ -67,4 +67,4 @@ assert_eq(shbdk_parse_ssml_phoneme("<phoneme ph=\"kæt\"/>"), 0, "no close tag")
 assert_eq(shbdk_parse_ssml_phoneme("<phonemes ph=\"kæt\">cat</phonemes>"), 0, "not a phoneme element");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

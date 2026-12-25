@@ -14,7 +14,7 @@
 # the byte after them.
 #
 # Requires: lib/varna.cyr (script_*/registry_*) and src/error.cyr (shbdk_cstrcmp,
-# shbdk_utf8_decode).
+# shbdk_utf8_decode, _shbdk_varna0 / _shbdk_varna1).
 # NAMING: shbdk_/SHBDK_ prefixes.
 
 # Decode a word's UTF-8 code points into a fresh vec of scalars.
@@ -36,16 +36,24 @@ fn _shbdk_decode_cps(word): i64 {
     return out;
 }
 
-# Count how many of the pre-decoded code points fall inside a varna script's ranges.
-fn _shbdk_count_cp_in_script(cps, script): i64 {
-    var cnt = 0;
-    var n = vec_len(cps);
+# The one script in `scripts` (a vec, 0 where a script is not to be considered) that
+# holds code point `cp`: its index, or -1 when none does or more than one.
+fn _shbdk_cp_script(scripts, cp): i64 {
+    var n = vec_len(scripts);
+    var found = 0 - 1;
     var i = 0;
+    var s = 0;
     while (i < n) {
-        if (script_contains_codepoint(script, vec_get(cps, i)) == 1) { cnt = cnt + 1; }
+        s = vec_get(scripts, i);
+        if (s != 0) {
+            if (script_contains_codepoint(s, cp) == 1) {
+                if (found >= 0) { return 0 - 1; }
+                found = i;
+            }
+        }
         i = i + 1;
     }
-    return cnt;
+    return found;
 }
 
 # Membership test: is cstring s present in a vec of cstrings?
@@ -100,30 +108,51 @@ fn _shbdk_sort_cstrs(v): i64 {
 # and one holding Hangul reports Hangul: ISO 15924 calls such writing Jpan (Han +
 # kana) and Kore (Han + Hangul). The Rust's plain vote made ひら漢字 (two kana, two
 # kanji) Han, so its language hints were Chinese only.
+#
+# A code point that several scripts share names none of them and has no vote (3.3.0).
+# varna 2.7.0 takes its ranges from Unicode's Scripts and Script_Extensions, so the
+# comma `、` is in Hani, Kana, Hang and Bopo alike, the danda `।` in Deva and Beng, and
+# a combining acute in Latn, Cyrl and Grek. Counted, `、` made a Chinese word Japanese.
+# A word of shared marks only has no script.
 #must_use
 fn shbdk_detect_script(word): cstring {
     var cps = _shbdk_decode_cps(word);
     if (vec_len(cps) == 0) { return 0; }   # empty word matches no script
-    var codes = script_all_codes();
+    var codes = _shbdk_varna0(&script_all_codes);
     var n = vec_len(codes);
-    var best = 0;
-    var best_cnt = 0;
+    var scripts = vec_new();
+    var votes = vec_new();
     var i = 0;
     var code = 0;
-    var script = 0;
+    while (i < n) {
+        code = vec_get(codes, i);
+        if (streq(code, "Xsux") == 1 || streq(code, "Egyp") == 1) {
+            vec_push(scripts, 0);
+        } else {
+            vec_push(scripts, _shbdk_varna1(&script_by_code, code));
+        }
+        vec_push(votes, 0);
+        i = i + 1;
+    }
+    var at = 0;
+    i = 0;
+    while (i < vec_len(cps)) {
+        at = _shbdk_cp_script(scripts, vec_get(cps, i));
+        if (at >= 0) { vec_set(votes, at, vec_get(votes, at) + 1); }
+        i = i + 1;
+    }
+    var best = 0;
+    var best_cnt = 0;
     var cnt = 0;
     var kana = 0;
     var kana_cnt = 0;
     var hang = 0;
     var hang_cnt = 0;
+    i = 0;
     while (i < n) {
         code = vec_get(codes, i);
+        cnt = vec_get(votes, i);
         i = i + 1;
-        if (streq(code, "Xsux") == 1) { continue; }
-        if (streq(code, "Egyp") == 1) { continue; }
-        script = script_by_code(code);
-        if (script == 0) { continue; }
-        cnt = _shbdk_count_cp_in_script(cps, script);
         if (streq(code, "Kana") == 1) { kana = code; kana_cnt = cnt; }
         if (streq(code, "Hang") == 1) { hang = code; hang_cnt = cnt; }
         if (cnt > best_cnt) {
@@ -148,7 +177,7 @@ fn shbdk_detect_language_hint(word): i64 {
     var out = vec_new();
     var sc = shbdk_detect_script(word);
     if (sc == 0) { return out; }
-    var langs = registry_languages();
+    var langs = _shbdk_varna0(&registry_languages);
     var n = vec_len(langs);
     var i = 0;
     var li = 0;
@@ -169,7 +198,7 @@ fn shbdk_detect_language_hint(word): i64 {
 fn shbdk_detect_script_name(word, out_code, out_name): i64 {
     var code = shbdk_detect_script(word);
     if (code == 0) { return 0; }
-    var script = script_by_code(code);
+    var script = script_by_code(code);   # built by the call above
     if (script == 0) { return 0; }
     store64(out_code, code);
     store64(out_name, script_name(script));

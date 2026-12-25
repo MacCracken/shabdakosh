@@ -1,0 +1,278 @@
+# scope.tcyr — what the library keeps from one call to the next, when the call that
+# first made it ran inside an allocation scope (alloc_push, cyrius 6.7.19) that has since
+# closed: the reason of the last failure, the IPA symbol table, the static dictionary's
+# entries and its handle, and the tables that varna builds for detection, validation and
+# the three seed dictionaries. Each group makes the first use inside a scope over an arena,
+# closes it, resets the arena and fills it with other data, then uses the library again.
+# The first use has to be the process's first, so this suite runs apart from the others.
+
+include "lib/hisab.cyr"
+include "lib/goonj.cyr"
+include "lib/naad.cyr"
+include "lib/svara.cyr"
+include "lib/varna.cyr"
+include "src/error.cyr"
+include "src/arpabet.cyr"
+include "src/ipa.cyr"
+include "src/dictionary/entry.cyr"
+include "src/dictionary/syllable.cyr"
+include "src/dictionary/_cmudict_data.cyr"
+include "src/dictionary/cmudict.cyr"
+include "src/dictionary/mod.cyr"
+include "src/dictionary/phf.cyr"
+include "src/dictionary/_static_phf_data.cyr"
+include "src/dictionary/static_dict.cyr"
+include "src/dictionary/format/mod.cyr"
+include "src/dictionary/detect.cyr"
+include "src/dictionary/validate.cyr"
+include "src/dictionary/lexicon.cyr"
+include "tests/limit_as.cyr"
+
+alloc_init();
+
+# 16 MB: the dictionary shbdk_static_dict() builds fits, so the arena stays in one chunk
+# and _overwrite reaches every byte of it.
+var _ARENA_BYTES = 16777216;
+var _ar = arena_allocator(_ARENA_BYTES);
+
+# Reset the arena and write 0x5A over all of it.
+fn _overwrite(): i64 {
+    reset_via(_ar);
+    var p = alloc_via(_ar, _ARENA_BYTES - 64);
+    if (p == 0) { return 0; }
+    memset(p, 0x5A, _ARENA_BYTES - 64);
+    reset_via(_ar);
+    return 1;
+}
+
+# Close the scope and overwrite what it held; 1 when it had held something.
+fn _close(): i64 {
+    if (alloc_pop() != 0) { return 0; }
+    return _overwrite();
+}
+
+# ================================================================
+test_group("the reason of a failure outlives the scope");
+assert_eq(alloc_push(_ar), 0, "scope open");
+assert_eq(shbdk_parse_cmudict("CAT  K XX1 T\n"), 0, "a bad line fails");
+assert_eq(_close(), 1, "scope closed, its memory overwritten");
+assert_streq(shbdk_last_error(), "line 1: unknown ARPABET symbol 'XX1'", "the reason is still readable");
+
+# ================================================================
+test_group("the IPA symbol table outlives the scope");
+assert_eq(alloc_push(_ar), 0, "scope open");
+assert_eq(shbdk_ipa_to_phoneme("t͡ʃ"), SVARA_PH_AFFR_CH, "first use builds it");
+assert_eq(_close(), 1, "scope closed, its memory overwritten");
+assert_eq(shbdk_ipa_to_phoneme("t͡ʃ"), SVARA_PH_AFFR_CH, "an exact symbol");
+var ip = shbdk_parse_ipa_word("t͡ʃaɪ");
+assert_eq(vec_len(ip), 2, "a word: two phonemes");
+assert_eq(vec_get(ip, 1), SVARA_PH_DIPH_AI, "the second is aɪ");
+
+# ================================================================
+test_group("a static entry outlives the scope");
+assert_eq(alloc_push(_ar), 0, "scope open");
+var e_in = shbdk_static_lookup_entry("read");
+assert_neq(e_in, 0, "read found");
+assert_eq(alloc_scope_used(), 0, "nothing of it was allocated in the scope");
+assert_eq(_close(), 1, "scope closed, its memory overwritten");
+var e_out = shbdk_static_lookup_entry("read");
+assert_eq(e_out, e_in, "the same entry");
+# read: R IY1 D (0.7) and R EH1 D (0.3), as data/cmudict-5k.txt has it
+assert_eq(shbdk_dict_entry_len(e_out), 2, "with its two pronunciations");
+var rp = shbdk_dict_entry_primary_phonemes(e_out);
+assert_eq(vec_len(rp), 3, "three phonemes");
+assert_eq(vec_get(rp, 0), SVARA_PH_APPROX_R, "R");
+assert_eq(vec_get(rp, 2), SVARA_PH_PLOSIVE_D, "D");
+var other = shbdk_static_lookup("cat");
+assert_eq(vec_get(other, 0), SVARA_PH_PLOSIVE_K, "and another word is found through the same cache");
+
+# ================================================================
+test_group("shbdk_static_dict() outlives the scope");
+assert_eq(alloc_push(_ar), 0, "scope open");
+var sd_in = shbdk_static_dict();
+assert_eq(shbdk_dict_len(sd_in), 10617, "built");
+assert_eq(alloc_scope_used(), 0, "nothing of it in the scope");
+assert_eq(_close(), 1, "scope closed, its memory overwritten");
+assert_eq(shbdk_static_dict(), sd_in, "the same handle");
+assert_eq(shbdk_dict_len(sd_in), 10617, "with all its words");
+assert_eq(vec_get(shbdk_dict_lookup(sd_in, "cat"), 0), SVARA_PH_PLOSIVE_K, "and cat among them");
+
+# ================================================================
+# varna keeps what it builds at first use, one table at a time: the codes of the scripts,
+# each script, the list of languages, each language's inventory, profile and word list. So
+# every table below is first asked for in a scope, and by the call that is to protect it.
+test_group("script detection and language hints outlive the scope");
+# Cyrillic is Russian's script, and Mongolian's (Khalkha); varna registers no third.
+fn _is_mn_ru(v): i64 {
+    if (vec_len(v) != 2) { return 0; }
+    if (streq(vec_get(v, 0), "mn") == 0) { return 0; }
+    return streq(vec_get(v, 1), "ru");
+}
+assert_eq(alloc_push(_ar), 0, "scope open");
+assert_streq(shbdk_detect_script("привет"), "Cyrl", "привет is Cyrillic");
+assert_eq(_is_mn_ru(shbdk_detect_language_hint("привет")), 1, "and hints mn and ru");
+assert_eq(_close(), 1, "scope closed, its memory overwritten");
+assert_eq(alloc_pop(), 0 - 1, "and it was the only one open");
+assert_streq(shbdk_detect_script("привет"), "Cyrl", "Cyrillic again");
+assert_eq(_is_mn_ru(shbdk_detect_language_hint("привет")), 1, "mn and ru again");
+assert_streq(shbdk_detect_script("नमस्ते"), "Deva", "a script no word asked for in the scope");
+var _cell_code: i64[1];
+var _cell_name: i64[1];
+assert_eq(shbdk_detect_script_name("привет", &_cell_code, &_cell_name), 1, "its name");
+assert_streq(load64(&_cell_name), "Cyrillic", "Cyrillic");
+
+# ================================================================
+test_group("validation outlives the scope, language by language");
+# A one-word dictionary tagged `lang`, the word being `ipa`.
+fn _one_word(lang, ipa): i64 {
+    var d = shbdk_dict_with_language(shbdk_dict_new(), lang);
+    shbdk_dict_insert(d, "w", shbdk_parse_ipa_word(ipa));
+    return d;
+}
+# How many of its words the inventory of `lang` flags: 1 or 0.
+fn _flagged(lang, ipa): i64 {
+    return shbdk_validation_report_invalid_count(shbdk_dict_validate(_one_word(lang, ipa)));
+}
+# How many faults its profile finds in it.
+fn _faults(lang, ipa): i64 {
+    return shbdk_phonotactic_report_violation_count(shbdk_dict_validate_phonotactics(_one_word(lang, ipa)));
+}
+# Spanish has no æ. French has no θ, and fr-CA is read as fr. No English syllable begins
+# with ŋ, and no Spanish one with three consonants, which es-MX has from es.
+assert_eq(alloc_push(_ar), 0, "scope open");
+assert_eq(_flagged("es", "sæl"), 1, "es: æ flagged");
+assert_eq(_flagged("fr-CA", "θa"), 1, "fr-CA: θ flagged");
+assert_eq(_faults("en", "ŋa"), 1, "en: onset ŋ");
+assert_eq(_faults("es-MX", "spla"), 1, "es-MX: onset spl");
+assert_eq(_close(), 1, "scope closed, its memory overwritten");
+assert_eq(alloc_pop(), 0 - 1, "and it was the only one open");
+assert_eq(_flagged("es", "sæl"), 1, "es: æ again");
+assert_eq(_flagged("es", "sol"), 0, "es: sol is Spanish");
+assert_eq(_flagged("fr-CA", "θa"), 1, "fr-CA: θ again");
+assert_eq(_flagged("fr-CA", "sa"), 0, "fr-CA: sa is French");
+assert_eq(_faults("en", "ŋa"), 1, "en: onset ŋ again");
+assert_eq(_faults("en", "sɪŋ"), 0, "en: sing is English");
+assert_eq(_faults("es-MX", "spla"), 1, "es-MX: onset spl again");
+assert_eq(_faults("es-MX", "pla"), 0, "es-MX: pla is Spanish");
+
+# ================================================================
+test_group("the Spanish, Hindi and German dictionaries can be built again after the scope");
+# 1 when `word` is in `d` with the phonemes a, b, c.
+fn _is_word3(d, word, a, b, c): i64 {
+    var p = shbdk_dict_lookup(d, word);
+    if (p == 0) { return 0; }
+    if (vec_len(p) != 3) { return 0; }
+    if (vec_get(p, 0) != a || vec_get(p, 1) != b || vec_get(p, 2) != c) { return 0; }
+    return 1;
+}
+# Each of varna's three lists has 25 words. sol [sol], हम [ɦəm], Mann [man].
+fn _seeds_right(): i64 {
+    var es = shbdk_dict_spanish();
+    var hi = shbdk_dict_hindi();
+    var de = shbdk_dict_german();
+    if (shbdk_dict_len(es) != 25 || shbdk_dict_len(hi) != 25 || shbdk_dict_len(de) != 25) { return 0; }
+    if (_is_word3(es, "sol", SVARA_PH_FRIC_S, SVARA_PH_VOWEL_O, SVARA_PH_LATERAL_L) == 0) { return 0; }
+    if (_is_word3(hi, "हम", SVARA_PH_FRIC_GLOTTAL_H, SVARA_PH_VOWEL_SCHWA, SVARA_PH_NASAL_M) == 0) { return 0; }
+    return _is_word3(de, "mann", SVARA_PH_NASAL_M, SVARA_PH_VOWEL_A, SVARA_PH_NASAL_N);
+}
+assert_eq(alloc_push(_ar), 0, "scope open");
+assert_eq(_seeds_right(), 1, "all three");
+assert_eq(_close(), 1, "scope closed, its memory overwritten");
+assert_eq(alloc_pop(), 0 - 1, "and it was the only one open");
+assert_eq(_seeds_right(), 1, "all three again");
+
+# ================================================================
+# Only varna's tables go to the global heap. What a call returns is the caller's, and so
+# are the scopes the caller has open.
+test_group("results stay in the caller's scope");
+assert_eq(alloc_push(_ar), 0, "scope open");
+var _held = alloc_used();
+assert_eq(_seeds_right(), 1, "the seed dictionaries");
+assert_eq(_is_mn_ru(shbdk_detect_language_hint("привет")), 1, "a language hint");
+assert_eq(_flagged("es", "sæl"), 1, "an inventory report");
+assert_eq(_faults("en", "ŋa"), 1, "a phonotactic report");
+assert_eq(alloc_used(), _held, "none of it on the global heap");
+assert_gt(alloc_scope_used(), 0, "but in the scope");
+assert_eq(_close(), 1, "scope closed");
+var _open = 0;
+while (alloc_push(_ar) == 0) { _open = _open + 1; }
+assert_eq(_open, 16, "16 scopes open");
+assert_eq(_is_mn_ru(shbdk_detect_language_hint("привет")), 1, "a language hint");
+while (alloc_pop() == 0) { _open = _open - 1; }
+assert_eq(_open, 0, "the call closed none of them");
+assert_eq(_overwrite(), 1, "their memory overwritten");
+
+# ================================================================
+# With all 16 scopes the stdlib allows open, there is no way to the global heap: the
+# answers are right and nothing is kept, so nothing can dangle.
+test_group("16 scopes open: right answers, nothing kept");
+shbdk_static_reset();
+var depth = 0;
+while (alloc_push(_ar) == 0) { depth = depth + 1; }
+assert_eq(depth, 16, "16 scopes open, the 17th refused");
+assert_eq(vec_get(shbdk_static_lookup("dog"), 0), SVARA_PH_PLOSIVE_D, "dog found");
+assert_eq(shbdk_dict_len(shbdk_static_dict()), 10617, "the dictionary is built");
+assert_eq(_SHBDK_STATIC_CACHE, 0, "no cache kept");
+assert_eq(_SHBDK_STATIC_DICT, 0, "no handle kept");
+while (depth > 1) { alloc_pop(); depth = depth - 1; }
+assert_eq(_close(), 1, "all closed, their memory overwritten");
+assert_eq(vec_get(shbdk_static_lookup("dog"), 0), SVARA_PH_PLOSIVE_D, "dog again");
+var dog = shbdk_static_lookup_entry("dog");
+assert_eq(shbdk_static_lookup_entry("dog"), dog, "and kept from now on");
+# the cache exists now; an entry that cannot be kept must not get into it
+depth = 0;
+while (alloc_push(_ar) == 0) { depth = depth + 1; }
+assert_eq(vec_get(shbdk_static_lookup("bird"), 0), SVARA_PH_PLOSIVE_B, "bird found");
+while (depth > 1) { alloc_pop(); depth = depth - 1; }
+assert_eq(_close(), 1, "all closed, their memory overwritten");
+assert_eq(vec_get(shbdk_static_lookup("bird"), 0), SVARA_PH_PLOSIVE_B, "bird again");
+
+# ================================================================
+# Once a thread has started alloc_push refuses and no scope is in force. alloc() goes to
+# the global heap, so entries are kept there as before. (The stdlib's own flag stands in
+# for the thread.)
+test_group("threads: kept without a scope of its own");
+shbdk_static_reset();
+_threads_active = 1;
+var tcat = shbdk_static_lookup_entry("cat");
+assert_neq(tcat, 0, "cat found");
+assert_eq(shbdk_static_lookup_entry("cat"), tcat, "and kept");
+_threads_active = 0;
+assert_eq(alloc_pop(), 0 - 1, "no scope was left open");
+
+# ================================================================
+# With no memory for the cache the answer is still right; it is decoded again each time.
+# (The limit is lifted before the checks: they may allocate.) Linux only: AGNOS has no
+# limit to lower.
+#ifdef CYRIUS_TARGET_LINUX
+test_group("static lookups when there is no memory for the cache");
+shbdk_static_reset();
+alloc(_heap_end - _heap_ptr - 4096);   # 4 KB left of the heap, too little for the 85 KB
+var nm_old = alloc(8);
+var nm_set = _limit_as(_mapped_bytes(), nm_old);
+var nm_e = shbdk_static_lookup_entry("hello");
+var nm_cache = _SHBDK_STATIC_CACHE;
+var nm_back = _limit_as(load64(nm_old), 0);
+assert_eq(nm_set, 0, "the limit was set");
+assert_eq(nm_back, 0, "the limit was lifted");
+assert_eq(nm_cache, 0, "the kernel refused the cache");
+assert_neq(nm_e, 0, "the word is found all the same");
+assert_eq(shbdk_dict_entry_eq(nm_e, shbdk_static_lookup_entry("hello")), 1, "and its entry is right");
+assert_neq(_SHBDK_STATIC_CACHE, 0, "the next lookup has its cache");
+#endif
+
+# ================================================================
+# alloc_reset() takes the global heap back, and shbdk_static_reset() must follow it.
+# The reason of a failure and the IPA table need nothing.
+test_group("alloc_reset");
+assert_eq(shbdk_parse_cmudict("DOG  D QQ\n"), 0, "a bad line fails");
+alloc_reset();
+shbdk_static_reset();
+var junk = alloc(4194304);
+memset(junk, 0x5A, 4194304);
+assert_streq(shbdk_last_error(), "line 1: unknown ARPABET symbol 'QQ'", "the reason is still readable");
+assert_eq(shbdk_ipa_to_phoneme("d͡ʒ"), SVARA_PH_AFFR_J, "the IPA table still answers");
+assert_eq(vec_get(shbdk_static_lookup("cat"), 0), SVARA_PH_PLOSIVE_K, "static lookups start again");
+
+var rc = assert_summary();
+syscall(SYS_EXIT, rc);

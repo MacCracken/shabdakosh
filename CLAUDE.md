@@ -24,8 +24,8 @@ I/O, a user overlay, and G2P fallback. Accuracy over speed; dictionary-first.
 
 ## Consumers
 
-shabda (G2P engine), dhvani (audio engine), vansh (voice AI shell) — and any AGNOS
-component needing pronunciation lookup. Will pull `dist/shabdakosh.cyr`.
+shabda (G2P engine), dhvani (audio engine), vansh (voice AI shell), hoosh (LLM gateway, through
+shabda) — and any AGNOS component needing pronunciation lookup. They pull `dist/shabdakosh.cyr`.
 
 ## Scaffolding
 
@@ -65,9 +65,9 @@ cyrius test tests                              # run all .tcyr
 - **Correctness over cleverness** — a consumer-visible output change is recorded (CHANGELOG; an ADR when
   it is a real design choice), never silent.
 - Test after every change; ONE change at a time.
-- Build with `cyrius build` (the manifest auto-resolves deps), not `cat | cc5`.
+- Build with `cyrius build` (the manifest auto-resolves deps), not `cat | cycc`.
 - Source files only need project `include`s — stdlib auto-resolves from `cyrius.cyml`.
-- `var buf[N]` = N **bytes**, not N entries.
+- `var buf[N]` in a function is N **bytes**, not N entries; at module scope it is N 8-byte words.
 - **Prefix everything** `shbdk_`/`SHBDK_`/`SHBDK_`/`Shbdk` — the distlib links flat (coexists with svara/varna, and with **shabda** which owns `shabda_`). shabdakosh must NOT use the `shabda_` prefix — that belongs to the G2P engine **shabda**, its first downstream consumer.
 
 ## Port Invariants (carried from the Rust crate)
@@ -75,7 +75,7 @@ cyrius test tests                              # run all .tcyr
 - `#[non_exhaustive]` on all public enums → keep additive; give every `match` a `_ =>` catch-all arm.
 - `#[must_use]` on pure functions → `#must_use`.
 - Every type Serialize+Deserialize with roundtrip tests — see the serialization stance in `docs/development/state.md`.
-- **Zero unwrap/panic** in library code → errors build on **sakshi** (packed i64 `[ctx][category][code]`, `0 == ok`, non-zero == error). A fallible fn returns a packed shabda error (`0 == ok`, test with `shabda_is_err`) and writes its payload to an out-param — or returns a payload pointer with `0` meaning none. No thiserror/Display; `shabda_err_name()` gives diagnostic text.
+- **Zero unwrap/panic** in library code → errors build on **sakshi** (packed i64 `[ctx][category][code]`, `0 == ok`, non-zero == error). A fallible fn returns a packed error (`0 == ok`, test with `shbdk_is_err`) and writes its payload to an out-param — or returns a payload pointer with `0` meaning none. No thiserror/Display; `shbdk_err_name()` gives diagnostic text.
 - Phoneme output compatible with svara's `PhonemeEvent` — a pronunciation is a sequence of svara `SVARA_PH_*` ordinals.
 - **O(1)** base-dictionary lookup (`lib/hashmap.cyr`, the hashbrown replacement).
 - User overlay is sorted for export — no Cyrius BTreeMap, so hashmap + sort-on-export.
@@ -83,7 +83,7 @@ cyrius test tests                              # run all .tcyr
 
 ## Data File
 
-`data/cmudict-5k.txt` (300 KB, 10,692 lines) is the base-dictionary source of truth. Format:
+`data/cmudict-5k.txt` (302 KB, 10,728 lines) is the base-dictionary source of truth. Format:
 
 - `WORD  PH1 PH2` — entry (two-space separator)
 - `WORD(n)  …` — variant pronunciation (folded under the lowercased base word)
@@ -94,12 +94,17 @@ cyrius test tests                              # run all .tcyr
 `src/dictionary/_cmudict_data.cyr` (packed-string pieces; the Cyrius replacement for the Rust
 `build.rs`) and `src/dictionary/_static_phf_data.cyr` (the static dictionary's perfect hash, which
 points into those pieces; scheme in `src/dictionary/phf.cyr`). One module — `cyrius distlib`'s per-module read cap is 1 MB since toolchain 6.4.10,
-so the ~283 KB data no longer needs sharding. It `include`s `src/arpabet.cyr` and reuses that
+so the ~326 KB data no longer needs sharding. It `include`s `src/arpabet.cyr` and reuses that
 mapping — one source of truth (no Rust-style table duplication). `src/dictionary/cmudict.cyr`
 loads the pieces into a `lib/hashmap` at runtime. The generator reads the data by the runtime
 reader's rules (`shbdk_parse_cmudict`), and a bad line stops it with its line number, as `build.rs`
 panicked. **Regenerate after editing the data:**
 `cyrius build programs/gen_cmudict.cyr build/gen_cmudict && ./build/gen_cmudict`.
+
+The words come from the CMU Pronouncing Dictionary, whose licence asks every copy to keep its notice.
+`LICENSE-CMUDICT` is that text, unchanged. The data's header repeats it, the generator writes it at the
+top of both modules, and `cyrius distlib` carries it into the bundle.
+`scripts/check-cmudict-notice.sh` (a CI step) fails when one of them lacks it.
 
 ## Rules (Hard Constraints)
 
@@ -127,4 +132,4 @@ Description.
 - [`docs/guides/`](docs/guides/) — task-oriented how-tos
 - [`docs/examples/`](docs/examples/) — runnable examples
 - [`docs/development/state.md`](docs/development/state.md) — live port state
-- [`docs/development/roadmap.md`](docs/development/roadmap.md) — milestones
+- [`docs/development/roadmap.md`](docs/development/roadmap.md) — open work

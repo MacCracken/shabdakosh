@@ -274,4 +274,4 @@ var shello = shbdk_dict_entry_primary(shbdk_dict_lookup_entry(shbdk_dict_english
 assert_eq(shbdk_pronunciation_stress_at(shello, 3), SHBDK_STRESS_PRIMARY, "the loaded map has it too: OW1");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

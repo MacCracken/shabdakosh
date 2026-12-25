@@ -431,20 +431,39 @@ fn _shbdk_dict_lookup_entry_str(d, key): i64 {
 
 # Full entry for a word (cstr), or 0. Overlay first, then base; lowercase
 # fast-path avoids a copy when the word is already lowercase.
+#
+# 3.3.0: a lookup allocates nothing. The key was a 16-byte Str from the heap, never
+# freed, and a word with capitals took a lowercase copy as well; both are on the stack
+# now, except the copy of a word of more than 254 bytes.
 #must_use
 fn shbdk_dict_lookup_entry(d, word): i64 {
-    var key = 0;
     # 3.0.4: Rust took &str, so a null word was unrepresentable; here it would
     # deref address 0 in the case scan below. One predictable branch on the hot
     # path (measured: no change to the ~130 ns lookup).
     if (word == 0) { return 0; }
     # 3.1.3: Unicode lowercase (was ASCII only, so "ÜBER" never found "über").
-    if (shbdk_is_lower_cstr(word) == 1) {
-        key = str_from(word);
+    if (shbdk_is_lower_cstr(word) == 0) { return _shbdk_dict_lookup_entry_folded(d, word); }
+    var key[16];   # a Str: data, length
+    store64(&key, word);
+    store64(&key + 8, strlen(word));
+    return _shbdk_dict_lookup_entry_str(d, &key);
+}
+
+# shbdk_dict_lookup_entry for a word that lowercasing changes.
+fn _shbdk_dict_lookup_entry_folded(d, word): i64 {
+    var key[16];   # a Str: data, length
+    var small[512];
+    var n = strlen(word);
+    var low = &small;
+    if (_shbdk_lower_room(n) <= 512) {
+        n = _shbdk_lower_into(low, word, n);
     } else {
-        key = str_from(shbdk_lower_cstr(word));
+        low = shbdk_lower_n(word, n);
+        n = strlen(low);
     }
-    return _shbdk_dict_lookup_entry_str(d, key);
+    store64(&key, low);
+    store64(&key + 8, n);
+    return _shbdk_dict_lookup_entry_str(d, &key);
 }
 
 # Primary pronunciation phonemes (vec), or 0.

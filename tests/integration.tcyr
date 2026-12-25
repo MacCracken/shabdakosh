@@ -347,4 +347,4 @@ assert_streq(shbdk_dict_language(lrt), shbdk_dict_language(les), "same language"
 assert_eq(shbdk_dict_len(lrt), shbdk_dict_len(les), "same len");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

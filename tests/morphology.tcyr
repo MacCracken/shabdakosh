@@ -75,4 +75,4 @@ assert_eq(shbdk_decomposition_root(ed), 0, "empty root none");
 assert_eq(vec_len(shbdk_decomposition_composite_phonemes(ed)), 0, "empty composite 0");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

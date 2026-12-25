@@ -123,5 +123,13 @@ assert_eq(_find(pwx, "<grapheme>base</grapheme>"), 1, "base word");
 assert_eq(_find(pwx, "<grapheme>user</grapheme>"), 1, "overlay word");
 assert_eq(_find(shbdk_to_pls(pwu, "en"), "<grapheme>user</grapheme>"), 0, "to_pls leaves the overlay out");
 
+# 3.3.0: the reader has refused such a file since 3.1.3, and the writer wrote it.
+test_group("a word that is not UTF-8 is not written");
+var pbw = shbdk_dict_new();
+shbdk_dict_insert(pbw, "caf\xE9", pwv);
+assert_eq(shbdk_to_pls(pbw, "fr"), 0, "to_pls");
+assert_streq(shbdk_last_error(), "cannot write a string that is not well-formed UTF-8", "says so");
+assert_eq(shbdk_to_pls_with_user(pbw, "fr"), 0, "to_pls_with_user");
+
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

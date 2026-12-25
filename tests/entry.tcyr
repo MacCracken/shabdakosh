@@ -190,4 +190,4 @@ assert_eq(shbdk_phoneme_takes_stress(SVARA_PH_PLOSIVE_K), 0, "K takes none");
 assert_eq(shbdk_phoneme_takes_stress(SVARA_PH_SILENCE), 0, "silence takes none");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

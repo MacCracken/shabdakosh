@@ -384,7 +384,8 @@ fn _shbdk_pls_write_lexeme(sb, word, entry): i64 {
     return 0;
 }
 
-# Serialize base entries to PLS XML (IPA alphabet). Returns a cstr.
+# Serialize base entries to PLS XML (IPA alphabet). Returns a cstr, or 0 (see
+# shbdk_last_error()) when a word or `lang` is not well-formed UTF-8.
 #must_use
 fn shbdk_to_pls(dict, lang): cstring {
     var sb = str_builder_new();
@@ -400,10 +401,11 @@ fn shbdk_to_pls(dict, lang): cstring {
         i = i + 1;
     }
     str_builder_add_cstr(sb, "</lexicon>\n");
-    return str_data(str_builder_build(sb));
+    return _shbdk_document(str_builder_build(sb));
 }
 
-# Serialize all effective entries (user overrides base) to PLS XML. Returns a cstr.
+# Serialize all effective entries (user overrides base) to PLS XML. Returns a cstr, or 0
+# as shbdk_to_pls does.
 #must_use
 fn shbdk_to_pls_with_user(dict, lang): cstring {
     var sb = str_builder_new();
@@ -424,5 +426,5 @@ fn shbdk_to_pls_with_user(dict, lang): cstring {
         i = i + 1;
     }
     str_builder_add_cstr(sb, "</lexicon>\n");
-    return str_data(str_builder_build(sb));
+    return _shbdk_document(str_builder_build(sb));
 }

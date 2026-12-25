@@ -137,6 +137,15 @@ assert_eq(_has(lsj, "{\"G2PModel\":{\"confidence\":0.8"), 1, "G2PModel carries i
 assert_eq(shbdk_lookup_source_from_json(lsj, conf), SHBDK_SOURCE_G2P_MODEL, "G2PModel back");
 assert_eq(load64(conf), 0.8, "with its confidence");
 assert_eq(shbdk_lookup_source_from_json("\"Nope\"", conf), 0 - 1, "unknown source");
+# Any JSON number is read as the double nearest to it: 2^63 is 0x43E0000000000000 (3.3.0).
+assert_eq(shbdk_lookup_source_from_json("{\"G2PModel\":{\"confidence\":9223372036854775808}}", conf),
+  SHBDK_SOURCE_G2P_MODEL, "a confidence of 2^63 is a number");
+assert_eq(load64(conf), 0x43E0000000000000, "and reads as 2^63");
+assert_eq(shbdk_lookup_source_from_json("{\"G2PModel\":{\"confidence\":18446744073709551616}}", conf),
+  SHBDK_SOURCE_G2P_MODEL, "2^64 too");
+assert_eq(load64(conf), 0x43F0000000000000, "as 2^64");
+assert_eq(shbdk_lookup_source_from_json("{\"G2PModel\":{\"confidence\":\"1\"}}", conf), 0 - 1, "a string is not");
+assert_streq(shbdk_last_error(), "JSON parse error: \"confidence\" must be a number", "says so");
 assert_eq(shbdk_fst_notation_from_name(shbdk_fst_notation_name(SHBDK_FST_NOTATION_IPA)), SHBDK_FST_NOTATION_IPA,
   "FstNotation");
 var fm = shbdk_fst_model_new("/models/en.fst", SHBDK_FST_NOTATION_ARPABET);
@@ -153,5 +162,12 @@ assert_eq(sakshi_err_code(eback), SHBDK_ERR_DICT_PARSE, "the variant");
 assert_streq(load64(edet), "test parse error", "the detail");
 assert_eq(shbdk_err_from_json("{\"Nope\":\"x\"}", edet), 0, "unknown variant");
 
+test_group("a string that is not UTF-8 is not written, and one is not read");
+var bad_m = shbdk_morpheme_new("caf\xE9", SHBDK_MORPH_ROOT, _v1(SVARA_PH_PLOSIVE_K));
+assert_eq(shbdk_morpheme_to_json(bad_m), 0, "a morpheme");
+assert_streq(shbdk_last_error(), "cannot write a string that is not well-formed UTF-8", "says so");
+assert_eq(shbdk_region_from_json("\"G\xE9\""), 0 - 1, "a region");
+assert_streq(shbdk_last_error(), "JSON parse error: not valid JSON: invalid UTF-8 in string at byte 2", "says so");
+
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

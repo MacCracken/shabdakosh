@@ -97,6 +97,36 @@ fn shbdk_cstrcmp(a, b): i64 {
 }
 
 # ================================================================
+# Calls into varna (3.3.0).
+#
+# varna 2.7.0 builds each of its tables (a script, the list of languages, an inventory,
+# a phonotactic profile, a word list) with alloc() at the first call that needs it, and
+# keeps it in a global. With an allocation scope open (alloc_push, cyrius 6.7.19) that
+# table lay in the caller's scope and went with it, and the next call read whatever was
+# written there since. So a varna function that can build one is called through these,
+# which send alloc() to the global heap for that one call.
+#
+# With 16 scopes open, the most the stdlib allows, alloc_push refuses, and a table built
+# then still goes with the caller's scope. Once a thread has started it refuses too, and
+# alloc() goes to the global heap as it is.
+# ================================================================
+# f(), with whatever it allocates on the global heap.
+fn _shbdk_varna0(f): i64 {
+    var sent = alloc_push(default_alloc());
+    var r = fncall0(f);
+    if (sent == 0) { alloc_pop(); }
+    return r;
+}
+
+# f(x), with whatever it allocates on the global heap.
+fn _shbdk_varna1(f, x): i64 {
+    var sent = alloc_push(default_alloc());
+    var r = fncall1(f, x);
+    if (sent == 0) { alloc_pop(); }
+    return r;
+}
+
+# ================================================================
 # Shared L0 text primitives: UTF-8, Unicode whitespace / punctuation, lowercase.
 #
 # 3.1.3: the tokenizers (notation parse, coverage, the CMUdict / IPA readers) split
@@ -104,7 +134,8 @@ fn shbdk_cstrcmp(a, b): i64 {
 # and lookups lowercased ASCII only, so "hello<NBSP>world" was one token, a
 # curly-quoted word never matched, and "ÉCOLE" never found "école". These give
 # every module the Unicode behaviour from one definition. The tables are the
-# stdlib's lib/unicode (casefold + categories), which the bayan fold carries.
+# stdlib's: unicode/casefold, unicode/categories and unicode/properties, which
+# cyrius.cyml lists (through cyrius 6.7.18 the bayan fold brought the first two).
 # ================================================================
 # Decode the code point at p[i] (p[i..n) readable) into store64(out). Returns its
 # byte length (1..4). An ill-formed sequence (stray continuation byte, overlong,
@@ -212,25 +243,13 @@ fn shbdk_cp_is_punct(cp): i64 {
     return 0;
 }
 
-# 1 if `cp` is a cased letter (for the final-sigma rule).
-fn _shbdk_cp_is_cased(cp): i64 {
-    var gc = unicode_category(cp);
-    if (gc == GC_LU || gc == GC_LL || gc == GC_LT) { return 1; }
-    return 0;
-}
-
-# 1 if `cp` is case-ignorable (marks, format characters, modifiers, and the
-# word-internal apostrophes / periods / colons Unicode lists).
-fn _shbdk_cp_is_case_ignorable(cp): i64 {
-    if (cp == 39 || cp == 46 || cp == 58 || cp == 94 || cp == 96 || cp == 183) { return 1; }
-    if (cp == 8216 || cp == 8217 || cp == 8228 || cp == 8231) { return 1; }
-    var gc = unicode_category(cp);
-    if (gc == GC_MN || gc == GC_ME || gc == GC_CF || gc == GC_LM || gc == GC_SK) { return 1; }
-    return 0;
-}
-
 # Is the capital sigma at p[i..i+2) word-final? (Rust's to_lowercase rule: a cased
 # letter before it and none after it, skipping case-ignorable code points.)
+#
+# 3.3.0: Unicode's own Cased and Case_Ignorable properties. The stdlib had no such
+# tables before cyrius 6.7.23, so both were guessed from the general category, and
+# 173 assigned code points beside a sigma came out wrong: Ⅷ and Ⓐ are cased and
+# were not, the Greek ano teleia U+0387 is case-ignorable and was not.
 fn _shbdk_sigma_is_final(p, i, n): i64 {
     var cpb[8];
     var j = i;
@@ -238,8 +257,8 @@ fn _shbdk_sigma_is_final(p, i, n): i64 {
     var before = 0;
     while (j > 0) {
         k = shbdk_utf8_decode_before(p, 0, j, &cpb);
-        if (_shbdk_cp_is_case_ignorable(load64(&cpb)) == 0) {
-            before = _shbdk_cp_is_cased(load64(&cpb));
+        if (unicode_is_case_ignorable(load64(&cpb)) == 0) {
+            before = unicode_is_cased(load64(&cpb));
             break;
         }
         j = j - k;
@@ -248,8 +267,8 @@ fn _shbdk_sigma_is_final(p, i, n): i64 {
     j = i + 2;
     while (j < n) {
         k = shbdk_utf8_decode(p, j, n, &cpb);
-        if (_shbdk_cp_is_case_ignorable(load64(&cpb)) == 0) {
-            if (_shbdk_cp_is_cased(load64(&cpb)) == 1) { return 0; }
+        if (unicode_is_case_ignorable(load64(&cpb)) == 0) {
+            if (unicode_is_cased(load64(&cpb)) == 1) { return 0; }
             return 1;
         }
         j = j + k;
@@ -269,33 +288,43 @@ fn shbdk_lower_n(p, n): cstring {
         if (load8(p + i) >= 128) { ascii = 0; break; }
         i = i + 1;
     }
-    var out = 0;
-    var c = 0;
-    if (ascii == 1) {
-        out = alloc(n + 1);
-        if (out == 0) { return ""; }
-        i = 0;
-        while (i < n) {
-            c = load8(p + i);
-            if (c >= 65 && c <= 90) { c = c + 32; }
-            store8(out + i, c);
-            i = i + 1;
-        }
-        store8(out + n, 0);
-        return out;
-    }
-    out = alloc(n * 2 + 4);   # a lowercase mapping grows a code point by at most 1 byte
+    var size = n + 1;
+    if (ascii == 0) { size = _shbdk_lower_room(n); }
+    var out = alloc(size);
     if (out == 0) { return ""; }
+    _shbdk_lower_into(out, p, n);
+    return out;
+}
+
+# The bytes _shbdk_lower_into can write for n bytes of text, the NUL included: a
+# lowercase mapping grows a code point by at most 1 byte, and only a 2-byte one.
+fn _shbdk_lower_room(n): i64 {
+    return n * 2 + 4;
+}
+
+# The mapping shbdk_lower_n returns a copy with, written to `out` (3.3.0: apart, so
+# that a dictionary lookup can lowercase on the stack). `out` holds
+# _shbdk_lower_room(n) bytes; ASCII text needs n + 1. Returns the length without the NUL.
+fn _shbdk_lower_into(out, p, n): i64 {
     var cpb[8];
+    var i = 0;
     var o = 0;
+    var c = 0;
     var k = 0;
     var cp = 0;
-    i = 0;
     while (i < n) {
+        c = load8(p + i);
+        if (c < 128) {
+            if (c >= 65 && c <= 90) { c = c + 32; }
+            store8(out + o, c);
+            o = o + 1;
+            i = i + 1;
+            continue;
+        }
         k = shbdk_utf8_decode(p, i, n, &cpb);
         cp = load64(&cpb);
-        if (cp == 65533 && k == 1 && load8(p + i) >= 128) {
-            store8(out + o, load8(p + i));   # keep an ill-formed byte as it was
+        if (cp == 65533 && k == 1) {
+            store8(out + o, c);   # keep an ill-formed byte as it was
             o = o + 1;
         } else {
             if (cp == 304) {
@@ -313,7 +342,7 @@ fn shbdk_lower_n(p, n): cstring {
         i = i + k;
     }
     store8(out + o, 0);
-    return out;
+    return o;
 }
 
 # shbdk_lower_n over a whole cstr. A null cstr gives "".
@@ -370,43 +399,80 @@ fn _shbdk_is_lower_tail(s, i): i64 {
 # here, as the Rust's message was: "line 3: unknown ARPABET symbol 'XX1'". Each
 # parse entry point clears it on entry, so after a failed call it describes that
 # failure; after a successful one it is "".
+#
+# 3.3.0: the text is kept in static storage. It was a heap string with a global
+# pointing at it, and that heap can go while the global stays: an alloc_reset(), or
+# the end of the allocation scope (alloc_push) the failing parser ran in, left
+# shbdk_last_error() reading whatever was allocated there next.
 # ================================================================
-var _SHBDK_LAST_ERROR = "";
+var _SHBDK_ERR_CAP = 4352;          # bytes: the longest Linux path (4,096) and the words around it
+var _SHBDK_ERR_TEXT: i64[544];      # the text
+var _SHBDK_ERR_LEN = 0;             # its length in bytes; 0 = no failure to report
+var _SHBDK_ERR_CUT = 0;             # 1 once the text ran out of room and was ended with "..."
 
-# Why the last failed parse / load failed, or "" (never null).
+# Why the last failed parse / load failed, or "" (never null): a copy of the text, so
+# it stays as it is when a later call fails for another reason.
 #must_use
 fn shbdk_last_error(): cstring {
-    return _SHBDK_LAST_ERROR;
+    if (_SHBDK_ERR_LEN == 0) { return ""; }
+    return shbdk_copyz(&_SHBDK_ERR_TEXT, _SHBDK_ERR_LEN);
 }
 
 # Forget the last diagnostic.
 fn shbdk_clear_error(): i64 {
-    _SHBDK_LAST_ERROR = "";
+    _SHBDK_ERR_LEN = 0;
+    _SHBDK_ERR_CUT = 0;
+    return 0;
+}
+
+# Add p[0..n) to the text. One that does not fit is cut before the code point that
+# would leave no room for "...", which then ends the text. Two threads that fail at
+# once may mix their texts. The length is read once, so neither writes past the end.
+fn _shbdk_err_put(p, n): i64 {
+    if (_SHBDK_ERR_CUT == 1) { return 0; }
+    var cpb[8];
+    var at = _SHBDK_ERR_LEN;
+    var i = 0;
+    var k = 0;
+    while (i < n) {
+        k = shbdk_utf8_decode(p, i, n, &cpb);
+        if (at + k > _SHBDK_ERR_CAP - 3) {
+            if (at <= _SHBDK_ERR_CAP - 3) {
+                memcpy(&_SHBDK_ERR_TEXT + at, "...", 3);
+                at = at + 3;
+            }
+            _SHBDK_ERR_LEN = at;
+            _SHBDK_ERR_CUT = 1;
+            return 0;
+        }
+        memcpy(&_SHBDK_ERR_TEXT + at, p + i, k);
+        at = at + k;
+        i = i + k;
+    }
+    _SHBDK_ERR_LEN = at;
     return 0;
 }
 
 # Record `msg` and return 0, so a failing parser can `return _shbdk_fail("...")`.
 fn _shbdk_fail(msg): i64 {
-    _SHBDK_LAST_ERROR = msg;
+    shbdk_clear_error();
+    _shbdk_err_put(msg, strlen(msg));
     return 0;
 }
 
 # Record "line N: <msg><detail><tail>" and return 0. `detail` / `tail` may be 0
 # (omitted); `detail` is a cstr, or a byte range [ds, de) of `src` when src != 0.
 fn _shbdk_fail_line(line, msg, src, ds, de, tail): i64 {
-    var sb = str_builder_new();
+    shbdk_clear_error();
     if (line > 0) {
-        str_builder_add_cstr(sb, "line ");
-        str_builder_add_int(sb, line);
-        str_builder_add_cstr(sb, ": ");
+        var num[24];
+        _shbdk_err_put("line ", 5);
+        _shbdk_err_put(&num, fmt_int_buf(line, &num));
+        _shbdk_err_put(": ", 2);
     }
-    str_builder_add_cstr(sb, msg);
-    if (src != 0) {
-        var i = ds;
-        while (i < de) { str_builder_add_byte(sb, load8(src + i)); i = i + 1; }
-    }
-    if (tail != 0) { str_builder_add_cstr(sb, tail); }
-    _SHBDK_LAST_ERROR = str_data(str_builder_build(sb));
+    _shbdk_err_put(msg, strlen(msg));
+    if (src != 0) { _shbdk_err_put(src + ds, de - ds); }
+    if (tail != 0) { _shbdk_err_put(tail, strlen(tail)); }
     return 0;
 }
 
@@ -431,6 +497,25 @@ fn shbdk_utf8_valid(p, n): i64 {
         }
     }
     return 1;
+}
+
+# The document a writer built (a Str) as a cstr, or 0 with the reason when a string in
+# it is not well-formed UTF-8 (3.3.0). Such a document is neither JSON nor XML, and the
+# readers refuse it: PLS since 3.1.3, JSON since bayan 1.11.7.
+fn _shbdk_document(s): cstring {
+    if (shbdk_utf8_valid(str_data(s), str_len(s)) == 0) {
+        return _shbdk_fail("cannot write a string that is not well-formed UTF-8");
+    }
+    return str_data(s);
+}
+
+# Record why bayan refused the JSON text just parsed, and where, and return 0.
+fn _shbdk_json_refused(): i64 {
+    var why = bayan_json_last_error();
+    var num[24];
+    _shbdk_fail_line(0, "JSON parse error: not valid JSON: ", why, 0, strlen(why), " at byte ");
+    _shbdk_err_put(&num, fmt_int_buf(bayan_json_last_error_pos(), &num));
+    return 0;
 }
 
 # ================================================================

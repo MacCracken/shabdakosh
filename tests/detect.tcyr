@@ -107,5 +107,59 @@ assert_streq(shbdk_detect_script("你好"), "Hani", "Han alone is still Hani");
 assert_streq(shbdk_detect_script("ひらがな"), "Kana", "kana alone is still Kana");
 assert_streq(shbdk_detect_script("abc漢"), "Latn", "a Latin majority is untouched");
 
+# ================================================================
+# 3.3.0 / varna 2.7.0: its script ranges are Unicode's own. Before, Latin stopped short
+# of Vietnamese, IPA and the fullwidth letters, kana of its halfwidth forms, and Latin
+# held the two signs × and ÷.
+test_group("varna 2.7.0: whole scripts");
+assert_streq(shbdk_detect_script("ở"), "Latn", "Vietnamese ở (no script before)");
+assert_streq(shbdk_detect_script("ʃə"), "Latn", "IPA ʃə");
+assert_streq(shbdk_detect_script("ＡＢＣ"), "Latn", "fullwidth ＡＢＣ");
+assert_streq(shbdk_detect_script("ｶﾀｶﾅ"), "Kana", "halfwidth ｶﾀｶﾅ");
+assert_streq(shbdk_detect_script("々"), "Hani", "the iteration mark 々");
+assert_eq(shbdk_detect_script("×"), 0, "× is a sign, not a letter (it was Latn)");
+assert_eq(shbdk_detect_script("÷"), 0, "÷ too");
+
+test_group("varna 2.7.0: Han hints Chinese, Japanese and Korean");
+var hj = shbdk_detect_language_hint("日本");
+assert_eq(vec_len(hj), 4, "four languages");
+assert_streq(vec_get(hj, 0), "ja", "ja");
+assert_streq(vec_get(hj, 1), "ko", "ko");
+assert_streq(vec_get(hj, 2), "lzh", "lzh");
+assert_streq(vec_get(hj, 3), "zh", "zh");
+assert_eq(_has(shbdk_detect_language_hint("人々"), "ja"), 1, "人々 hints ja");
+var hk = shbdk_detect_language_hint("ひらがな");
+assert_eq(vec_len(hk), 1, "kana hints one language");
+assert_streq(vec_get(hk, 0), "ja", "ja");
+
+# Cuneiform and Egyptian hieroglyphs are skipped, as in the Rust: varna has them, and a
+# word in either has no script here.
+test_group("historical scripts are skipped");
+assert_eq(shbdk_detect_script("\xF0\x92\x80\x80"), 0, "U+12000, a cuneiform sign");
+assert_eq(script_contains_codepoint(script_by_code("Xsux"), 0x12000), 1, "which varna knows");
+assert_eq(shbdk_detect_script("\xF0\x93\x80\x80"), 0, "U+13000, a hieroglyph");
+assert_eq(script_contains_codepoint(script_by_code("Egyp"), 0x13000), 1, "which varna knows");
+
+# ================================================================
+# A mark that several scripts share has no vote: Unicode puts 、 。 「 」 in Han, kana,
+# Hangul and Bopomofo alike, the danda in Devanagari and Bengali.
+test_group("shared marks name no script");
+assert_streq(shbdk_detect_script("中、"), "Hani", "one Han character and a comma (counted, the comma made it Kana)");
+assert_streq(shbdk_detect_script("你好。"), "Hani", "你好。");
+assert_streq(shbdk_detect_script("「你好」"), "Hani", "「你好」");
+assert_eq(_has(shbdk_detect_language_hint("你好。"), "zh"), 1, "and its hints keep zh");
+assert_streq(shbdk_detect_script("한、"), "Hang", "Hangul and a comma");
+assert_streq(shbdk_detect_script("ㄋ、、"), "Bopo", "Bopomofo and two commas");
+assert_streq(shbdk_detect_script("か、、"), "Kana", "kana and two commas");
+assert_streq(shbdk_detect_script("漢、か"), "Kana", "Han, a comma and kana is still Japanese");
+assert_streq(shbdk_detect_script("a、、"), "Latn", "a Latin letter and two commas");
+assert_eq(shbdk_detect_script("、。"), 0, "marks alone have no script");
+assert_streq(shbdk_detect_script("ক।"), "Beng", "Bengali and a danda (it was Deva)");
+assert_streq(shbdk_detect_script("क।"), "Deva", "Devanagari and a danda");
+assert_streq(shbdk_detect_script("e\xCC\x81"), "Latn", "e and a combining acute");
+assert_streq(shbdk_detect_script("и\xCC\x81\xCC\x81"), "Cyrl", "a Cyrillic letter under two of them");
+assert_eq(shbdk_detect_script("\xCC\x81"), 0, "the accent alone has no script");
+assert_eq(vec_len(shbdk_detect_language_hint("、。")), 0, "and no hints");
+
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

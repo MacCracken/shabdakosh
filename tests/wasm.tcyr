@@ -99,5 +99,9 @@ assert_eq(_find(cov, "\"total_tokens\":2"), 1, "total_tokens 2");
 assert_eq(_find(cov, "\"covered_tokens\":1"), 1, "covered_tokens 1 (hello)");
 assert_eq(_find(cov, "\"uncovered_words\":[\"xyzzy\"]"), 1, "uncovered ['xyzzy']");
 
+test_group("text that is not UTF-8");
+assert_eq(shbdk_wasm_dict_coverage(shbdk_wasm_dict_new(), "ca\xE9f"), 0, "no coverage report");
+assert_streq(shbdk_last_error(), "cannot write a string that is not well-formed UTF-8", "says so");
+
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

@@ -84,4 +84,4 @@ test_group("missing word");
 assert_eq(map_get(m, str_from("zzzznotaword")), 0, "missing -> 0");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

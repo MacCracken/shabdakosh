@@ -196,4 +196,4 @@ vec_push(cats2, SVARA_PH_PLOSIVE_T); vec_push(cats2, SVARA_PH_FRIC_S);
 assert_streq(shbdk_phonemes_to_ipa(cats2), "ts", "t + s needs no break (a bare ts is a cluster)");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

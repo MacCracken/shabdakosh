@@ -141,4 +141,4 @@ fn main(): i64 {
 }
 
 var _rc = main();
-syscall(60, _rc);
+syscall(SYS_EXIT, _rc);

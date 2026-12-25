@@ -230,5 +230,55 @@ assert_eq(_jstress(jbad, "[-1,3,-1]"), 0, "3 refused");
 assert_eq(_jstress(jbad, "[-1,1.5,-1]"), 0, "a float refused");
 assert_eq(_jstress(jbad, "\"1\""), 0, "a string refused");
 
+# ================================================================
+# 3.3.0: bayan 1.11.7 reads strict JSON. Expected answers are RFC 8259's: a control
+# character must be escaped (section 7), the text is UTF-8 (8.1).
+# A document whose one word is `w` (JSON text), with one phoneme.
+fn _jword(w): cstring {
+    return _cat(_cat("{\"entries\":{\"", w), "\":{\"pronunciations\":[{\"phonemes\":[7]}]}}}");
+}
+test_group("strict JSON, and the reason with its place");
+assert_eq(shbdk_from_json(_jword("a\tb")), 0, "a raw tab in a word");
+assert_streq(shbdk_last_error(),
+  "JSON parse error: not valid JSON: control character in string at byte 14", "says so");
+assert_neq(shbdk_from_json(_jword("a\\tb")), 0, "an escaped one loads");
+assert_eq(shbdk_from_json(_jword("a\xE9")), 0, "a byte that is not UTF-8");
+assert_streq(shbdk_last_error(),
+  "JSON parse error: not valid JSON: invalid UTF-8 in string at byte 14", "says so");
+assert_eq(shbdk_from_json("{\"entries\":{},}"), 0, "a comma too many");
+assert_eq(shbdk_from_json("{\"entries\":{},\"x\":1e400}"), 0, "a number past every float");
+
+# An integer past 63 bits is a number like any other since bayan 1.11.2. 3.2.0 refused the
+# document for one, in a field this crate does not read too.
+test_group("integers past 63 bits");
+assert_neq(shbdk_from_json("{\"entries\":{},\"x\":9223372036854775807}"), 0, "2^63 - 1 in an unknown field");
+assert_neq(shbdk_from_json("{\"entries\":{},\"x\":9223372036854775808}"), 0, "2^63");
+assert_neq(shbdk_from_json("{\"entries\":{},\"x\":18446744073709551615}"), 0, "2^64 - 1");
+assert_neq(shbdk_from_json("{\"entries\":{},\"x\":18446744073709551616}"), 0, "2^64");
+assert_neq(shbdk_from_json("{\"entries\":{},\"x\":-9223372036854775809}"), 0, "-2^63 - 1");
+# A frequency that large is refused for its size, and says so on both sides of 2^63 and 2^64.
+fn _jfreq(f): i64 {
+    var doc = _cat("{\"entries\":{\"cat\":{\"pronunciations\":[{\"phonemes\":[24],\"frequency\":", f);
+    if (shbdk_from_json(_cat(doc, "}]}}}")) != 0) { return 1; }
+    if (streq(shbdk_last_error(), "JSON parse error: entry 'cat': \"frequency\" is outside 0.0-1.0") == 1) { return 0; }
+    return 0 - 1;
+}
+assert_eq(_jfreq("9223372036854775807"), 0, "a frequency of 2^63 - 1");
+assert_eq(_jfreq("9223372036854775808"), 0, "2^63");
+assert_eq(_jfreq("18446744073709551615"), 0, "2^64 - 1");
+assert_eq(_jfreq("18446744073709551616"), 0, "2^64");
+assert_eq(_jfreq("1"), 1, "and 1 loads");
+
+test_group("the writer refuses text that is not UTF-8");
+var jbw = shbdk_dict_new();
+shbdk_dict_insert(jbw, "caf\xE9", _v1(SVARA_PH_PLOSIVE_K));
+assert_eq(shbdk_to_json(jbw), 0, "a word that is not UTF-8");
+assert_streq(shbdk_last_error(), "cannot write a string that is not well-formed UTF-8", "says so");
+var jbl = shbdk_dict_with_language(shbdk_dict_new(), "e\xFF");
+assert_eq(shbdk_to_json(jbl), 0, "nor the language");
+var jbg = shbdk_dict_new();
+shbdk_dict_insert(jbg, "caf\xC3\xA9", _v1(SVARA_PH_PLOSIVE_K));
+assert_eq(shbdk_dict_len(shbdk_from_json(shbdk_to_json(jbg))), 1, "café round-trips");
+
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

@@ -176,4 +176,4 @@ var nkr = shbdk_trie_search_prefix(nk, "a");
 assert_eq(str_len(vec_get(nkr, 0)), 3, "a key with a NUL comes back whole (it was cut to 'a')");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

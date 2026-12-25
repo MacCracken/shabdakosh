@@ -32,5 +32,99 @@ assert_streq(shbdk_err_name(shbdk_err_phoneme_not_in_inventory()), "phoneme not 
 assert_streq(shbdk_err_name(shbdk_err_unknown_language()), "unknown language", "unknown language name");
 assert_streq(shbdk_err_name(0), "ok", "ok name");
 
+# ================================================================
+# 3.3.0: the text is in static storage (tests/scope.tcyr holds that it outlives the
+# heap), and shbdk_last_error() returns a copy of it.
+test_group("shbdk_last_error");
+var le_u = alloc_used();
+assert_streq(shbdk_last_error(), "", "no failure yet");
+assert_eq(alloc_used() - le_u, 0, "and nothing allocated to say so");
+assert_eq(_shbdk_fail("first"), 0, "a failure is 0");
+var le1 = shbdk_last_error();
+assert_streq(le1, "first", "the reason");
+assert_eq(_shbdk_fail_line(1234567, "bad '", "xxABCyy", 2, 5, "'"), 0, "a failure with a line");
+assert_streq(shbdk_last_error(), "line 1234567: bad 'ABC'", "line, message, detail, tail");
+assert_streq(le1, "first", "a text returned before is not changed by a later failure");
+_shbdk_fail_line(0, "no line: ", "xyz", 0, 3, 0);
+assert_streq(shbdk_last_error(), "no line: xyz", "line 0 is left out, and so is a null tail");
+_shbdk_fail_line(2, "no detail", 0, 0, 0, 0);
+assert_streq(shbdk_last_error(), "line 2: no detail", "no detail");
+shbdk_clear_error();
+assert_streq(shbdk_last_error(), "", "cleared");
+
+test_group("a reason too long to keep ends in ...");
+# 4,349 bytes are kept whole: "p: " and 4,346 letters fit, one more does not. A longer
+# reason is cut, to at most 4,352 bytes with its "..."
+var long_p = alloc(5000);
+memset(long_p, 97, 5000);
+_shbdk_fail_line(0, "p: ", long_p, 0, 4346, 0);
+assert_eq(strlen(shbdk_last_error()), 4349, "4,346 letters are whole");
+assert_eq(load8(shbdk_last_error() + 4348), 97, "to the last");
+_shbdk_fail_line(0, "p: ", long_p, 0, 4347, "'");
+var cut = shbdk_last_error();
+assert_eq(strlen(cut), 4352, "one more is cut to 4,352 bytes");
+assert_streq(cut + 4348, "a...", "and ends in ...; the tail is left out");
+_shbdk_fail_line(0, "p: ", long_p, 0, 4346, "'");
+assert_streq(shbdk_last_error() + 4348, "a...", "a tail that does not fit is cut the same way");
+# a 3-byte character is kept whole or left out, never split: "p: ", 4,345 letters, U+4E2D
+store8(long_p + 4345, 0xE4); store8(long_p + 4346, 0xB8); store8(long_p + 4347, 0xAD);
+_shbdk_fail_line(0, "p: ", long_p, 0, 4348, 0);
+assert_streq(shbdk_last_error() + 4347, "a...", "a character that does not fit is not split");
+# a 4-byte one leaves room behind the "...", and still nothing follows it
+store8(long_p + 4343, 0xF0); store8(long_p + 4344, 0x9F); store8(long_p + 4345, 0x98); store8(long_p + 4346, 0x80);
+_shbdk_fail_line(0, "p: ", long_p, 0, 4347, "'");
+assert_streq(shbdk_last_error() + 4345, "a...", "nothing follows the ...");
+_shbdk_fail("short");
+assert_streq(shbdk_last_error(), "short", "the next reason starts afresh");
+# the state a second thread can leave: the text full, and this one not told that it was cut
+_SHBDK_ERR_LEN = 4352;
+_shbdk_err_put("abc", 3);
+assert_eq(_SHBDK_ERR_LEN, 4352, "nothing is written past the end of the text");
+shbdk_clear_error();
+
+# ================================================================
+# U+023A (2 bytes) lowercases to U+2C65 (3 bytes), so the copy is longer than the text.
+test_group("a lowercase copy longer than its text has room");
+var wide_in = alloc(201);
+var wide_out = alloc(301);
+var wide_i = 0;
+while (wide_i < 100) {
+    store8(wide_in + wide_i * 2, 0xC8); store8(wide_in + wide_i * 2 + 1, 0xBA);
+    store8(wide_out + wide_i * 3, 0xE2); store8(wide_out + wide_i * 3 + 1, 0xB1);
+    store8(wide_out + wide_i * 3 + 2, 0xA5);
+    wide_i = wide_i + 1;
+}
+store8(wide_in + 200, 0); store8(wide_out + 300, 0);
+var wide_low = shbdk_lower_cstr(wide_in);
+memset(alloc(512), 0x5A, 512);   # the block after it
+assert_streq(wide_low, wide_out, "200 bytes to 300, whole");
+# A byte that is not UTF-8 is kept as it is; U+FFFD in its place would take 3 bytes.
+var bad_in = alloc(4);
+store8(bad_in, 65); store8(bad_in + 1, 0xFF); store8(bad_in + 2, 0xC3); store8(bad_in + 3, 0);
+var bad_low = shbdk_lower_cstr(bad_in);
+assert_eq(strlen(bad_low), 3, "ill-formed bytes keep their length");
+assert_eq(load8(bad_low), 97, "the letter before them is lowercased");
+assert_eq(load8(bad_low + 1), 0xFF, "a byte no character starts with is kept");
+assert_eq(load8(bad_low + 2), 0xC3, "a character cut short is kept");
+
+# ================================================================
+# 3.3.0: Final_Sigma with Unicode's own Cased and Case_Ignorable properties. The
+# expected texts are Python's str.lower(), which follows the same rule.
+test_group("a final sigma, by Unicode's properties");
+assert_streq(shbdk_lower_cstr("ΟΔΟΣ"), "οδος", "at the end of a word");
+assert_streq(shbdk_lower_cstr("ΣΟΦΟΣ ΣΕ"), "σοφος σε", "not at the start");
+assert_streq(shbdk_lower_cstr("ΟΣ’Α"), "οσ’α", "an apostrophe is looked past");
+# before the sigma
+assert_streq(shbdk_lower_cstr("ⅧΣ"), "ⅷς", "Ⅷ is cased (it was not: ⅷσ)");
+assert_streq(shbdk_lower_cstr("ⒶΣ"), "ⓐς", "Ⓐ is cased");
+assert_streq(shbdk_lower_cstr("ªΣ"), "ªς", "ª is cased, though its category is Lo");
+assert_streq(shbdk_lower_cstr("ʰΣ"), "ʰσ", "ʰ is cased and case-ignorable: looked past, to nothing");
+assert_streq(shbdk_lower_cstr("中Σ"), "中σ", "a Han character is not cased");
+assert_streq(shbdk_lower_cstr("1Σ"), "1σ", "nor is a digit");
+# after it
+assert_streq(shbdk_lower_cstr("ΑΣⅧ"), "ασⅷ", "a cased Ⅷ follows (it was ας)");
+assert_streq(shbdk_lower_cstr("ΑΣ\xCE\x87Α"), "ασ\xCE\x87α", "U+0387 is looked past (it was not: ας)");
+assert_streq(shbdk_lower_cstr("ΑΣ中"), "ας中", "a Han character ends the word");
+
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

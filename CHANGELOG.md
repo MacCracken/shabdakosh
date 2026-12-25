@@ -1,5 +1,113 @@
 # Changelog
 
+## [3.3.0] — 2026-12-24
+
+**The CMU dictionary's notice, whole scripts, and cyrius 6.7.24.** The word list now carries the notice
+its licence asks for. Validation finds nothing wrong with the built-in English dictionary, script
+detection knows the whole of each script, and what the library keeps between calls no longer goes with a
+caller's memory. The move of the toolchain and of svara and varna made most of it possible.
+
+⚠ **A consumer needs cyrius 6.7.23 or newer** (6.7.2 before), svara 3.15.0 and varna 2.7.0. svara brings
+hisab 3.6.0, naad 2.3.6 and goonj 2.4.0. Move them in one step. **Some answers differ from 3.2.0**: they
+are under *Changed*.
+
+**1,758 assertions / 29 suites** (1,525 / 28 in 3.2.0; the 1,553 written there counted each suite's
+summary line too).
+
+### Fixed
+
+- **The CMU Pronouncing Dictionary's copyright notice is here.** The word list comes from that dictionary,
+  whose licence asks for its notice, conditions and disclaimer in every copy of the source and in the
+  documentation of every binary. No release so far carried them.
+  - `LICENSE-CMUDICT` is the published text, unchanged. The header of `data/cmudict-5k.txt` repeats it.
+  - `gen_cmudict` writes it at the top of `_cmudict_data.cyr` and `_static_phf_data.cyr`, and refuses to run
+    without it, so `dist/shabdakosh.cyr` carries it to every consumer. It takes 3.9 KB of comments there.
+  - A release publishes the file beside the program.
+
+  **For consumers:** a program that links shabdakosh must carry the text in its own documentation.
+- **What the library keeps between calls no longer lies in the caller's memory.** A program can send
+  `alloc` to an arena of its own (`alloc_push`, cyrius 6.7.19) and take the arena back. If the first call
+  into the library fell in that time, the next one read whatever had been written there since:
+  - `shbdk_last_error()` gave other text, and so it did after an `alloc_reset()`. The reason is in static
+    storage now, and the function returns a copy, which a later failure does not change. A reason longer
+    than 4,349 bytes is cut and ends in `...`.
+  - `shbdk_static_lookup` and `shbdk_static_dict` kept their entries in the arena and ended in a segmentation
+    fault. They keep them on the global heap, whatever scope is open. After `alloc_reset()`,
+    `shbdk_static_reset()` is still needed.
+  - The IPA symbol table was at risk on AGNOS alone, where it came from `alloc`. It is static storage on
+    every system.
+  - `shbdk_detect_script`, `shbdk_detect_language_hint`, `shbdk_dict_validate`,
+    `shbdk_dict_validate_phonotactics` and the Spanish, Hindi and German dictionaries ended in a segmentation
+    fault. They read tables that varna builds at the first call that needs one, and the validators and
+    dictionaries need others for each language. These functions now have varna build them on the global heap,
+    and what they return is still allocated in the caller's scope.
+  - Three cases remain, and are varna's to repair: a program that asks varna for a table itself
+    (`phoneme_spanish()`) in a scope, a first call made with all 16 scopes open that the stdlib allows, and
+    any of these calls after `alloc_reset()`. [The guide](docs/guides/usage.md) says what to do.
+- **`to_json`, `to_pls` and the record codecs return 0 for a string that is not UTF-8**, with the reason, as
+  the CMUdict, IPA and binary writers did. They wrote it, and no reader takes such a file: the PLS reader
+  since 3.1.3, the JSON reader from this release on.
+- **A capital sigma after a cased character that is not a letter** is lowercased as Unicode says, ⅧΣ to ⅷς
+  (it was ⅷσ), and Greek's raised dot (U+0387) no longer ends a word. The rule used a guess at two Unicode
+  properties, wrong for 173 characters. They come from the stdlib now.
+- **LICENSE says "version 3 of the License only"**, as the manifest and the README do. It offered "any later
+  version".
+
+### Changed (output differs from 3.2.0)
+
+- **`shbdk_dict_validate` on the built-in English dictionary flags no word.** It flagged 3,113 of 10,617,
+  because varna's English inventory lacked the NURSE vowel and the diphthongs `aɪ`, `aʊ`, `ɔɪ`. varna 2.7.0 has
+  all four. It spells NURSE `ɝ`, so membership now takes `ɜ`, `ɝ` and `ɚ` for one vowel, as the IPA reader
+  does.
+- **`shbdk_detect_script` finds more words' scripts**, since varna's ranges are now Unicode's own:
+  Vietnamese `ở`, IPA `ʃə`, fullwidth `ＡＢＣ`, halfwidth `ｶﾀｶﾅ`. The signs `×` and `÷` are no longer Latin.
+  - A mark that several scripts share has no vote: `中、` is Han, though Unicode lists the comma for kana,
+    Hangul and Bopomofo too. A text of such marks alone, `・` or `।`, has no script.
+- **`shbdk_detect_language_hint` gives `ja`, `ko`, `lzh` and `zh` for a word in Han characters**, `lzh` and `zh`
+  before: varna lists Japanese and Korean with Han now.
+- **The JSON readers take strict JSON only** (bayan 1.11.7, from 1.11.1). A raw control character in a string,
+  a byte that is not UTF-8 and a number past every float, such as `1e400`, refuse the document. So does `-0`
+  where an integer is due, such as a phoneme or a stress value: it is read as a float now. What
+  `shbdk_to_json` wrote still loads, unless a word or the language was not UTF-8. The reason now says what is
+  wrong and where: `JSON parse error: not valid JSON: control character in string at byte 14`.
+- **The JSON readers take an integer that needs more than 63 bits**, such as 18446744073709551615 or
+  -9223372036854775809, which 3.2.0 refused wherever it stood. In a field that shabdakosh does not read it is
+  ignored like any other value. As a confidence it is read as the nearest float, and as a frequency, a
+  phoneme or a stress value it is refused, now with the entry named.
+- **A frequency's last digit can differ in CMUdict text**: 1/7 is written 0.14285714285714285, and was
+  0.14285714285714284. The stdlib prints the exact value since cyrius 6.7.23. Both texts read back as the same
+  number. Exports of the built-in dictionary are byte for byte those of 3.2.0, in every format.
+
+### Performance
+
+- **A dictionary lookup allocates nothing.** `shbdk_dict_lookup_entry`, and every lookup built on it, took
+  16 bytes from the heap for each word, and a lowercase copy for a word with capitals. Nothing gave them back.
+  A word of more than 254 bytes with capitals still takes the copy.
+- **Every benchmark is faster than 3.2.0 on cyrius 6.7.18**, most of it the compiler's and the stdlib's doing.
+  A run's mean, best of ten alternating runs of each, on a machine busy with other work: a dictionary lookup
+  353 → 188 ns, a miss 403 → 216 ns, a static lookup 261 → 170 ns, building the English dictionary
+  22.6 → 13.8 ms, `to_json` 128 → 70 ms, reading the binary format 26.2 → 16.3 ms.
+  [`docs/benchmarks.md`](docs/benchmarks.md) has all sixteen.
+- The default build of `src/main.cyr` is 4.38 MB, and was 5.45 MB on cyrius 6.7.18. With `CYRIUS_DCE=1` it is
+  0.67 MB, and was 1.45 MB.
+
+### Added
+
+- **`scripts/check-cmudict-notice.sh`**, a CI step: it fails when `LICENSE-CMUDICT` is not the published text, or
+  when the data, a generated module or the bundle does not hold it whole.
+- **`tests/scope.tcyr`**: what the library keeps between calls, and what it has varna keep, with an allocation
+  scope opened and closed around the call that made it. `tests/lazy.tcyr` now runs on Linux too the path that
+  `shbdk_lazy_open` takes when a file cannot be mapped, which only AGNOS took before: it lowers the process's
+  memory limit.
+
+### Toolchain and dependencies
+
+- cyrius 6.7.18 → 6.7.24, svara 3.14.0 → 3.15.0, varna 2.6.0 → 2.7.0. svara's phoneme numbers are the same.
+- `cyrius.cyml` lists `unicode/casefold`, `unicode/categories` and `unicode/properties`: bayan stopped carrying
+  the first two at cyrius 6.7.19. A consumer needs no change for it, because the bundle's sidecar asks for
+  them.
+- CI downloads the cyrius installer to a file, with retries, and then runs it.
+
 ## [3.2.0] — 2026-11-17
 
 **Lexical stress.** CMUdict marks every vowel 0 (unstressed), 1 (primary) or 2 (secondary).

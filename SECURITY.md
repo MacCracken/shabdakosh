@@ -13,4 +13,4 @@ If you discover a security vulnerability, please report it responsibly:
 
 | Version | Supported |
 |---------|-----------|
-| 3.0.x   | Yes       |
+| The latest 3.x release | Yes |

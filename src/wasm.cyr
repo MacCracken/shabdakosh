@@ -59,7 +59,7 @@ fn shbdk_wasm_dict_lookup(w, word): cstring {
         if (ip != 0) { json_v_arr_push(arr, json_v_str_new(str_from(ip))); }
         i = i + 1;
     }
-    return str_data(json_v_build(arr));
+    return _shbdk_document(json_v_build(arr));
 }
 
 # Number of pronunciation variants for a word (0 if not found).
@@ -102,7 +102,7 @@ fn shbdk_wasm_dict_prefix_search(w, prefix): cstring {
         json_v_arr_push(arr, json_v_str_new(vec_get(results, i)));
         i = i + 1;
     }
-    return str_data(json_v_build(arr));
+    return _shbdk_document(json_v_build(arr));
 }
 
 # Coverage analysis of a text, as a JSON object (a cstr):
@@ -123,5 +123,5 @@ fn shbdk_wasm_dict_coverage(w, text): cstring {
         i = i + 1;
     }
     json_v_obj_set(obj, str_from("uncovered_words"), arr);
-    return str_data(json_v_build(obj));
+    return _shbdk_document(json_v_build(obj));
 }

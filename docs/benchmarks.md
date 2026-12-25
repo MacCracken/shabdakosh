@@ -9,7 +9,35 @@ Run with:
 cyrius bench            # auto-discovers benches/
 ```
 
-## Latest results
+## 3.3.0 against 3.2.0
+
+2026-12-25, x86_64 Linux: 3.3.0 on cyrius 6.7.24 and 3.2.0 on cyrius 6.7.18, ten runs of each in turn.
+The machine was busy with other work (a load of about 70), so the times are longer than an idle machine's and
+only the comparison counts. Each number is the lowest mean of the ten runs.
+
+| Benchmark | 3.2.0 | 3.3.0 | Change |
+|---|---:|---:|---:|
+| static first lookup | 51.7 µs | 37.6 µs | -27 % |
+| dict english construction | 22.6 ms | 13.8 ms | -39 % |
+| **dict lookup hit** | 353 ns | **188 ns** | -47 % |
+| dict lookup miss | 403 ns | 216 ns | -46 % |
+| dict lookup hit, capitals | 389 ns | 197 ns | -49 % |
+| **static lookup hit** | 261 ns | **170 ns** | -35 % |
+| static lookup miss | 299 ns | 159 ns | -47 % |
+| static lookup hit, capitals | 277 ns | 163 ns | -41 % |
+| trie construction | 14.8 ms | 12.0 ms | -19 % |
+| trie prefix search `'pre'` | 19.8 ms | 16.0 ms | -19 % |
+| trie search, prebuilt (`comp`, `th`, `psych`) | 77.4 µs | 56.9 µs | -26 % |
+| binary serialize | 20.4 ms | 14.8 ms | -27 % |
+| binary deserialize | 26.2 ms | 16.3 ms | -38 % |
+| to_cmudict | 36.5 ms | 24.7 ms | -32 % |
+| to_ipa | 32.7 ms | 23.9 ms | -27 % |
+| to_json | 127.7 ms | 69.6 ms | -45 % |
+
+The dictionary lookups also stopped allocating in 3.3.0 (16 bytes a lookup, and a lowercase copy for a word
+with capitals, before). Nothing else was changed for speed, so the rest is the compiler and the stdlib.
+
+## 3.1.3, on 2026-11-17
 
 - **Date**: 2026-11-17
 - **Toolchain**: cyrius 6.7.18
@@ -59,18 +87,17 @@ column by ~10% at times today.
 ## Reading the numbers
 
 - **Dictionary lookup is the headline** and meets the O(1) design goal: **~145-160 ns per hit**,
-  ~170-180 ns per miss — a single `lib/hashmap` probe with **no per-call allocation** (the
-  lowercase fast-path, `_shbdk_is_lower_cstr`, skips the lowercase copy for already-lowercase
-  words). shabdakosh is dictionary-first: this is the path that matters.
+  ~170-180 ns per miss — a single `lib/hashmap` probe with **no allocation** (since 3.3.0; the
+  fast path, `shbdk_is_lower_cstr`, skips the lowercase copy for already-lowercase words, and
+  the others are lowercased on the stack). shabdakosh is dictionary-first: this is the path that matters.
 - **Construction is a one-time ~8 ms** (load the ~10.6k entries into a fresh hashmap).
 - **The static dictionary skips construction** (3.1.2). Like the Rust `phf` feature, it looks
   words up through a perfect hash baked at build time (`gen_cmudict` writes it), so nothing is
   loaded: the first lookup in a process costs ~35 µs, in which it allocates and clears the 85 KB
-  slot cache and decodes one entry. (Clearing it with the stdlib's byte-wise `memset` made that
-  ~160 µs; one 8-byte store a slot brought it here.) A hit is ~124 ns, faster than the hashmap's ~145 ns, because it is
+  slot cache and decodes one entry. A hit is ~124 ns, faster than the hashmap's ~145 ns, because it is
   one hash, one table read and one compare with no probing. A miss is the same cost as a hit
   (~125 ns, against ~180 ns), and a capitalised word costs nothing extra: the hash and the compare
-  fold A-Z themselves, where the dictionary lookup copies the word to lowercase first (~185 ns).
+  fold A-Z themselves, where the dictionary lookup lowercases the word first (~185 ns).
 - **Every export sorts its keys** (since 3.1.0 for binary and JSON), so the same dictionary gives
   the same bytes in any process. The sort has its own merge sort, about 2.4 ms for the 10,617
   keys (9.5 ms through the generic one it replaced). That is most of the gap between

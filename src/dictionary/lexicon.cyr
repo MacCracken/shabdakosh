@@ -50,7 +50,7 @@ fn shbdk_from_lexicon(lexicon): i64 {
 # language-tagged dict if the code has no Swadesh data (mirrors Rust's
 # unwrap_or_else(empty Lexicon)).
 fn _shbdk_dict_from_swadesh(code): i64 {
-    var lex = swadesh_by_code(code);
+    var lex = _shbdk_varna1(&swadesh_by_code, code);
     if (lex == 0) { return shbdk_dict_with_language(shbdk_dict_new(), code); }
     return shbdk_from_lexicon(lex);
 }

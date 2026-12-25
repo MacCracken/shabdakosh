@@ -66,4 +66,4 @@ assert_eq(shbdk_lookup_stream_next(sth), 1, "a second item");
 assert_eq(shbdk_stream_phonemes(sth), 0, "zzzz has none");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

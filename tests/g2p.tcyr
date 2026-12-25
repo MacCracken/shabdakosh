@@ -134,4 +134,4 @@ store8(pbuf, 98);
 assert_streq(shbdk_fst_model_path(fmc), "a", "the model path is copied");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

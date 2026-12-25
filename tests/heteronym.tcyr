@@ -81,4 +81,4 @@ shbdk_heteronym_context_set_position(hfc, 2);
 assert_streq(shbdk_heteronym_target_word(hfc), "book", "set_position moves the target");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

@@ -393,4 +393,4 @@ assert_eq(shbdk_pronunciation_eq(eqa, eqc), 0, "known != unknown");
 assert_eq(shbdk_pronunciation_eq(eqa, shbdk_pronunciation_clone(eqa)), 1, "a clone is equal");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

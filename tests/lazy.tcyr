@@ -15,6 +15,7 @@ include "src/dictionary/mod.cyr"
 include "src/dictionary/format/json.cyr"
 include "src/dictionary/format/binary.cyr"
 include "src/dictionary/lazy.cyr"
+include "tests/limit_as.cyr"
 
 alloc_init();
 
@@ -82,15 +83,8 @@ assert_eq(_find(dbg, "LazyDict"), 1, "debug contains LazyDict");
 assert_eq(_find(dbg, "entries: 29"), 1, "debug reports 29 entries");
 
 # ================================================================
-# 3.0.5 backlog: lazy_open's non-happy paths were untested, and its
-# file_read_all fallback is unreachable on Linux (mmap always succeeds there),
-# so it could only ever be covered indirectly.
-#
-# Probed while writing this: opening a DIRECTORY does not reach the fallback
-# either — xlseek on a directory fd returns -22 (EINVAL), so open() bails at the
-# size check first. The fallback stays AGNOS-only, as the backlog says. What IS
-# testable is the contract the fallback must preserve: both paths must decode
-# the same file to the same dictionary. That is asserted below.
+# 3.0.5: lazy_open's non-happy paths. Opening a DIRECTORY fails at the size check
+# (xlseek on a directory fd returns -22, EINVAL) and never reaches the mapping.
 test_group("lazy_open error paths");
 assert_eq(shbdk_lazy_open("/tmp/nonexistent_shbdk_lazy_xyz.bin"), 0, "missing file -> 0");
 assert_eq(file_write_all("/tmp/shbdk_lazy_empty.bin", "", 0), 0, "empty file written");
@@ -122,5 +116,41 @@ assert_streq(shbdk_lazy_debug(viammap), shbdk_lazy_debug(viablob), "same debug r
 # it — reading after the unmap would fault if any Str still aliased the mapping.
 assert_eq(shbdk_dict_len(viammap), 2, "decoded dict survives the munmap");
 
+# ================================================================
+# 3.3.0: the fallback itself, which until now only AGNOS took: it maps no file. Linux
+# refuses a mapping when it would take the process past RLIMIT_AS, so there the limit is
+# set just above what the process has mapped already, and lazy_open runs with its memory
+# in an arena that was mapped before: the file cannot be mapped and is read instead.
+test_group("lazy_open when the file cannot be mapped: read instead");
+var _EN_BIN = "/tmp/shbdk_lazy_en.bin";
+assert_eq(shbdk_save_binary_file(shbdk_dict_english(), _EN_BIN), 0, "the English dictionary saved");
+var fb_size = _shbdk_file_size_of(_EN_BIN);
+assert_gt(fb_size, 262144, "a file larger than the room the limit leaves");
+var fb_ar = arena_allocator(33554432);
+var fb_fd = file_open(_EN_BIN, 0, 0);
+assert_eq(alloc_push(fb_ar), 0, "allocations go to the arena");
+#ifdef CYRIUS_TARGET_LINUX
+var fb_old = alloc(8);
+var fb_set = _limit_as(_mapped_bytes() + 131072, fb_old);
+#endif
+var fb_map = mmap_file_ro(fb_fd, fb_size);
+var fb = shbdk_lazy_open(_EN_BIN);
+var fb_why = shbdk_last_error();
+#ifdef CYRIUS_TARGET_LINUX
+var fb_back = _limit_as(load64(fb_old), 0);
+assert_eq(fb_set, 0, "the limit was set");
+assert_eq(fb_back, 0, "the limit was lifted");
+#endif
+alloc_pop();
+file_close(fb_fd);
+assert_eq(fb_map, 0, "the file cannot be mapped");
+assert_neq(fb, 0, "lazy_open opens it all the same");
+assert_streq(fb_why, "", "with no reason to report");
+assert_eq(shbdk_lazy_len(fb), 10617, "every word is there");
+# the next open maps it, except on AGNOS
+assert_eq(shbdk_dict_diff_len(shbdk_dict_diff(fb, shbdk_lazy_open(_EN_BIN))), 0,
+  "and the same dictionary as the next open gives");
+xunlink(_EN_BIN);
+
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

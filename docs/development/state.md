@@ -5,13 +5,26 @@
 
 ## Version
 
+**3.3.0** (2026-12-24) — cyrius 6.7.24, svara 3.15.0, varna 2.7.0, and what they made possible.
+- English `validate()` flags nothing (3,113 of 10,617 through 3.2.0): varna's inventory gained the
+  NURSE vowel and three diphthongs, and membership takes `ɜ` for `ɝ`.
+- `detect_script` knows all of each script, a mark that several scripts share has no vote, and a
+  Han word hints `ja` and `ko` too.
+- The last error, the IPA table, the static dictionary and the tables that varna builds for this
+  crate's calls live outside the caller's allocation scope. A dictionary lookup allocates nothing.
+- JSON is read strictly, but takes integers past 63 bits, and no JSON or PLS is written with text that
+  is not UTF-8.
+- Final sigma uses Unicode's own `Cased` and `Case_Ignorable`.
+- The CMU dictionary's notice ships with the words.
+
+Suite **1,758 assertions / 29 suites**.
 **3.2.0** (2026-11-17) — lexical stress, asked for by shabda. A pronunciation keeps CMUdict's
 stress digit for each vowel (`shbdk_pronunciation_stress` / `_stress_at` / `_with_stress`,
 `SHBDK_STRESS_*`), and the built-in data has it for all 10,617 words: the packed form gained a
 `!ddd` segment, 285 → 324 KB. CMUdict and JSON carry it, and so does binary format **version 2**,
 which is written only when some pronunciation has stress (so a dictionary without stress gives the
 same version-1 bytes). `to_cmudict` writes the stored digits; it wrote 1 on every vowel. IPA,
-X-SAMPA, PLS and SSML do not carry stress yet. Suite **1,553 assertions / 28 suites**; fuzz, audit
+X-SAMPA, PLS and SSML do not carry stress yet. Suite **1,525 assertions / 28 suites**; fuzz, audit
 and lint are clean.
 **3.1.4** (2026-11-17) — `rust-old/` removed (roadmap M3 step 3). The Rust original lives at tag `3.1.3`
 (`git show 3.1.3:rust-old/<path>`); every source, test and doc reference points there. One output
@@ -53,8 +66,8 @@ stays **873 assertions / 26 suites**. Dropped the `path` override that made the 
 **3.0.5** (2026-09-01) — **backlog sweep**: every actionable backlog item closed
 (two `rust-old/` parity gaps + a third found alongside them, three test-coverage
 gaps, three tech-debt items, the empty `docs/examples/`). Suite 821 → **873**.
-What remains open is gated on upstream const-eval, is an AGNOS-only branch, or
-is the newly-raised cross-crate decision in
+What remained open then was gated on upstream const-eval, was an AGNOS-only branch, or
+was the cross-crate decision raised in
 [architecture note 001](../architecture/001-phoneme-ipa-bridge-and-validation.md).
 **3.0.4** (2026-09-01) — **P1 audit sweep**: 5 defects fixed (2 HIGH — a
 128 MB-corrupt text export from any cmudict-backed dictionary, and a
@@ -70,28 +83,40 @@ started 2026-07-05 via `cyrius port`, 7,085 lines of Rust preserved at
 
 ## Toolchain
 
-- **Cyrius pin**: `6.7.18` (in `cyrius.cyml [package].cyrius`) — bumped
-  6.4.5→…6.4.10→6.4.12→6.5.36→6.5.37→6.6.3→6.6.20→6.7.9→6.7.18 as the installed cycc drifted;
+- **Cyrius pin**: `6.7.24` (in `cyrius.cyml [package].cyrius`) — bumped
+  6.4.5→…6.4.10→6.4.12→6.5.36→6.5.37→6.6.3→6.6.20→6.7.9→6.7.18→6.7.24 as the installed cycc drifted;
   `lib/` re-synced each time (`cyrius lib sync`, declared-subset — **not** `--full`,
   which drops the whole 108-file snapshot into `lib/`), all suites stay green.
-  3.0.8, 3.1.0 and 3.1.1 regenerated it from scratch instead (`rm -rf lib cyrius.lock && cyrius deps`).
-- **6.7.18 pin set**: svara 3.14.0 and varna 2.6.0 pin 6.7.18 exactly, and were the newest tags
-  on 2026-11-17. svara's manifest supplies the hisab/naad/goonj versions (3.5.0 / 2.3.5 / 2.3.2).
+  3.0.8, 3.1.0, 3.1.1 and 3.3.0 regenerated it from scratch instead (`rm -rf lib cyrius.lock && cyrius deps`).
+- **6.7.24 pin set**: svara 3.15.0 and varna 2.7.0. svara's manifest supplies the hisab/naad/goonj
+  versions (3.6.0 / 2.3.6 / 2.4.0). A consumer needs cyrius 6.7.23: svara asks for it, and
+  `src/error.cyr` calls `unicode_is_cased` and `unicode_is_case_ignorable`, which came with it.
   sakshi is a stdlib leaf since svara 3.6.4, so `cyrius.lock` commit-pins 5 deps, not 6.
+- **varna 2.7.0 changed three outputs** (3.3.0; each is pinned by a test): the English inventory
+  went from 36 phonemes to 40, script ranges are generated from Unicode's own data, and Japanese and
+  Korean are registered with Han beside kana and Hangul. A shared mark is in several of its scripts
+  (`、` in Han, kana, Hangul and Bopomofo), which is why `detect.cyr` counts only a code point that
+  one script holds.
 - **varna 2.6.0 changed four outputs** (none is shabdakosh code; each is pinned by a test since
   3.1.2): Spanish validation (the inventory gained the tap ɾ and lost the allophones β ð ɣ: 10
   invalid Swadesh entries → 3), Portuguese is European (`w` and `j` are no longer phonemes), Hindi
   `नहीं` parses to [n ə i] (varna respelled ĩ with a combining tilde, so the i is kept), and
-  Glagolitic and Bopomofo are detected (19 scripts → 21). English validation is unchanged (5,468).
-- **`bayan` is the stdlib monolith.** At 6.7.18 it includes `lib/unicode/` (353 KB of tables).
-  The default build is 5.33 MB at 3.1.2 (1.35 MB with `CYRIUS_DCE=1`); it was 4.70 / 1.21 MB at
-  3.1.1, and the growth is varna 2.6.0 (+252 KB of source), svara 3.14.0 (+67 KB) and the 56 KB
-  perfect-hash table. bayan also ships a thin
+  Glagolitic and Bopomofo are detected (19 scripts → 21). English validation did not change.
+- **bayan 1.11.7 reads strict JSON** (3.3.0). Of the fuzz's 6,000 JSON documents 3.2.0 took 310 and 3.3.0
+  takes 200: 81 of the others hold bytes that are not UTF-8, 29 a raw control character. It also takes what 1.11.1
+  refused, an integer past 63 bits: one from 2^63 to 2^64 - 1 has a tag of its own, which
+  `_shbdk_jsonv_is_num` (`format/json.cyr`) counts as a number. The JSON and PLS
+  writers return 0 for a string that is not UTF-8 (`_shbdk_document` in `src/error.cyr`).
+- **`bayan` is the stdlib monolith.** Through 6.7.18 it included `lib/unicode/`; since 6.7.19 it does
+  not, so `cyrius.cyml` lists the three leaves `src/error.cyr` reads (`unicode/casefold`,
+  `unicode/categories`, `unicode/properties`).
+  The default build is 4.38 MB at 3.3.0 (0.67 MB with `CYRIUS_DCE=1`), against 5.45 MB (1.45 MB) at
+  3.2.0 on 6.7.18. bayan also ships a thin
   `dist/bayan-json.cyr` profile, but shabda folds the monolith too, and a consumer must not hold
   both, so a switch is a cross-crate decision, not a pin bump.
 - **Pin moves past 6.7.0 need more than green tests**: 6.7.x changes what some code means. Read
   the cyrius `docs/development/ecosystem-migration.md` for the target version, and compare output
-  against the previous tag with the hash seed pinned (`_hm_seed`), as 3.1.0 and 3.1.1 did.
+  against the previous tag, as 3.1.0, 3.1.1 and 3.3.0 did.
 - **`path =` beside `git`/`tag`** is a dev override since cyrius 6.7.6, used only with
   `CYRIUS_LOCAL=1` or `--local`; a default build builds the tag. Before 6.7.6 it silently beat
   the tag. A `path` with no `git` is refused.
@@ -102,9 +127,9 @@ started 2026-07-05 via `cyrius port`, 7,085 lines of Rust preserved at
   `_shbdk_str_lt` only on ties, two raw buffers. About 2.4 ms for 10,617 keys, against 9.5 ms
   through the generic `_shbdk_msort`, which still serves the comparator sorts in `validate.cyr`.
   The "sort_strs matches the generic merge sort" group in `tests/dict.tcyr` is its guard.
-- **Sidecar**: `dist/shabdakosh.deps` lists only `mmap` since 3.0.8. That is the 6.6.18 rule (the
-  compile-verify decides; named deps are not listed), not a loss. Verified with a from-scratch
-  consumer build.
+- **Sidecar**: `dist/shabdakosh.deps` lists only `unicode` at 3.3.0 (only `mmap` from 3.0.8 to 3.2.0).
+  That is the 6.6.18 rule (the compile-verify decides; named deps are not listed), not a loss.
+  Verified with a from-scratch consumer that lists neither: both arrive.
 - **`cyrius audit` exits 0** since 3.0.8 (fmt, lint, docs, tests), though CI does not run it.
   Its scope gained `fuzz/` in 3.1.2, so every harness fn needs a doc comment too. Its
   docs total counts `src/dictionary` several times, because the fmt, lint and doc walks share one
@@ -113,10 +138,10 @@ started 2026-07-05 via `cyrius port`, 7,085 lines of Rust preserved at
   Eleven targets (CMUdict, IPA text, JSON, binary, PLS, SSML, IPA word, the three notations, the
   report JSON codecs, static lookup, script detection) over seeded mutants placed flush against a
   PROT_NONE page; an accepted input must survive export → parse → export. Deterministic: 3,000
-  cases a parser target in ~10 s, digest `-7288571526447291009` since 3.2.0 (stressed seeds;
-  `2257794219994145177` before), the same under `--poison` and `--bounds`. A 10x soak (670,000 cases) passes. CI runs `cyrius fuzz`. A failure prints
-  the case; `<binary> <target> <case>` replays it. Two known Rust-parity round-trip breaks are
-  tolerated with a comment (roadmap, *Open decisions* 2 and 3).
+  cases a parser target in ~10 s, digest `51151248890773773` since 3.3.0 (varna's scripts and strict JSON;
+  `-7288571526447291009` in 3.2.0), the same under `--poison` and `--bounds`. A 10x soak (670,000 cases)
+  passed at 3.1.2. CI runs `cyrius fuzz`. A failure prints the case; `<binary> <target> <case>` replays it. It tolerates no round-trip break: the two it did
+  were settled in 3.1.3.
 - **The perfect hash** (3.1.2): `programs/gen_cmudict.cyr` writes `_static_phf_data.cyr` next to
   `_cmudict_data.cyr` — seed, 2,124 bucket displacements and 10,617 slot locators that point into
   the packed pieces (piece << 15 | offset), as fixed-width base-32 text. Seed 0 succeeds; the
@@ -142,7 +167,7 @@ started 2026-07-05 via `cyrius port`, 7,085 lines of Rust preserved at
 ## Port decisions (locked 2026-07-05)
 
 - **Base-dictionary data**: generated `.cyr`, NOT runtime-parsed. A `gen_cmudict.cyr`
-  generator reads `data/cmudict-5k.txt` (300 KB / 10,692 lines) and emits the
+  generator reads `data/cmudict-5k.txt` (302 KB / 10,728 lines) and emits the
   checked-in `src/dictionary/_cmudict_data.cyr` (chunked string globals + interned
   phoneme ints), loaded into `lib/hashmap.cyr` at startup. Faithful port of the Rust
   `build.rs`; matches the varna & cyrius-unicode precedent. Runtime `.cyml`/`.txt`
@@ -177,7 +202,10 @@ started 2026-07-05 via `cyrius port`, 7,085 lines of Rust preserved at
 
 ## Port progress (module by module)
 
-Tests = assertions in the module's suite after the M3 sweep (they have grown since each module landed).
+Tests = assertions in the module's suite at 3.3.0. The 93 beside static_dict are `tests/scope.tcyr`,
+which covers error, ipa, detect, validate and lexicon too.
+The counts are Linux's. Built for AGNOS and run under mirshi, the 29 suites pass 1,750: lazy has 40 there and
+scope 87, because AGNOS has no memory limit for them to lower.
 Notes record the M3 accuracy changes where they apply ([ADR 005](../adr/005-accuracy-over-rust-parity.md)).
 
 Order: leaves → notation + CMUdict codegen → dictionary keystone → extensions →
@@ -186,32 +214,36 @@ formats → gated/optional.
 | Tier | Rust module | Cyrius | Status | Tests | Notes |
 |------|-------------|--------|--------|-------|-------|
 | — | (scaffold) | src/main.cyr | ✅ green | 2 | `cyrius build` OK; smoke 2/2 |
-| L0 | error.rs | src/error.cyr | ✅ ported | 15 | ShabdakoshError → sakshi packed codes + `shbdk_err_name`; M3: `shbdk_last_error()` diagnostics, the L0 text primitives (strict UTF-8, White_Space, punctuation, Rust-semantics lowercase), the shared CMUdict number / variant rules |
+| L0 | error.rs | src/error.cyr | ✅ ported | 51 | ShabdakoshError → sakshi packed codes + `shbdk_err_name`; M3: `shbdk_last_error()` diagnostics, the L0 text primitives (strict UTF-8, White_Space, punctuation, Rust-semantics lowercase), the shared CMUdict number / variant rules |
 | L1 | arpabet.rs | src/arpabet.cyr | ✅ ported | 70 | ARPABET ↔ `SVARA_PH_*`; M3: IY is /iː/ (`VOWEL_LONG_I`, was /e/) |
 | L1 | ipa.rs | src/ipa.cyr | ✅ ported | 103 | IPA ↔ `SVARA_PH_*`, table-driven; M3: all 100 svara phonemes (Rust: 46), tie-bar affricates, `r` the trill, ligature / tie-below alternates, syllable break where two symbols would merge |
 | L1 | dictionary/entry.rs | src/dictionary/entry.cyr | ✅ ported | 73 | Pronunciation/Region/DictEntry; sentinels for Option<freq/region>; M3: frequency contract 0.0–1.0 (`shbdk_frequency_is_valid` / `_text`), `from_phonemes` copies, `for_region(NONE)` finds nothing; 3.2.0: lexical stress (`[24]`, `SHBDK_STRESS_*`, `shbdk_phoneme_takes_stress`) |
 | L1 | dictionary/morphology.rs | src/dictionary/morphology.cyr | ✅ ported | 20 | MorphemeKind/Morpheme/Decomposition; composite/root/prefixes/suffixes; M3: the text is copied |
 | L1 | dictionary/syllable.rs | src/dictionary/syllable.cyr | ✅ ported | 35 | StressLevel/Syllable + syllabify; M3: true Maximal Onset (English onsets / SSP), every svara vowel a nucleus (svara classes) |
 | L2 | notation.rs | src/notation.cyr | ✅ ported | 68 | PhonemeNotation trait → notation-tag dispatch; ARPABET/IPA/X-SAMPA; M3: X-SAMPA all 100, ARPABET parse reads stress digits, Unicode whitespace |
-| L2 | build.rs → gen | programs/gen_cmudict.cyr + _cmudict_data.cyr + cmudict.cyr | ✅ done | 20 | generator reuses arpabet.cyr (no table dup); emits 324KB/14-piece packed data (10,617 words, 0 unknown); M3: as strict as the runtime reader, a bad line fails the build with its line number; 3.2.0: a `!ddd` stress segment, one digit per vowel |
-| L3 | dictionary/mod.rs | src/dictionary/mod.cyr | ✅ ported | 214 | PronunciationDict (base+overlay maps), lookup (overlay→base, lowercase fast-path), merge/merge_conservative, diff/DictDiff, english()/english_minimal(); M3: Unicode lowercase, inserts copy, owned language, `clone`, diff compares frequencies by value, no load ceiling |
+| L2 | build.rs → gen | programs/gen_cmudict.cyr + _cmudict_data.cyr + cmudict.cyr | ✅ done | 20 | generator reuses arpabet.cyr (no table dup); emits 326 KB / 14-piece packed data (10,617 words, 0 unknown); M3: as strict as the runtime reader, a bad line fails the build with its line number; 3.2.0: a `!ddd` stress segment, one digit per vowel |
+| L3 | dictionary/mod.rs | src/dictionary/mod.cyr | ✅ ported | 222 | PronunciationDict (base+overlay maps), lookup (overlay→base, lowercase fast-path), merge/merge_conservative, diff/DictDiff, english()/english_minimal(); M3: Unicode lowercase, inserts copy, owned language, `clone`, diff compares frequencies by value, no load ceiling |
 | L4 | dictionary/coverage.rs | src/dictionary/coverage.cyr | ✅ ported | 29 | CoverageReport + coverage(); M3: Unicode whitespace / punctuation / lowercase, typographic apostrophes, public report constructor |
 | L4 | dictionary/stream.rs | src/dictionary/stream.cyr | ✅ ported | 17 | LookupStream iterator → stateful cursor (zero-alloc per step); next/word/phonemes/size_hint |
 | L4 | dictionary/trie.rs | src/dictionary/trie.cyr | ✅ ported | 43 | PrefixTrie (byte-keyed vec-of-pairs nodes, recursive collect); from_dict; wires keystone prefix_search; M3: null guards, NUL-bearing keys whole |
 | L4 | dictionary/heteronym.rs | src/dictionary/heteronym.cyr | ✅ ported | 21 | HeteronymContext + resolver as fn-ptr (fncall2); lookup_with_context variant selection; M3: `set_position` |
 | L4 | dictionary/g2p.rs | src/dictionary/g2p.cyr | ✅ ported | 37 | G2PResult, LookupSource, FallbackDict (model = (predict_fp,state) pair), promote*, FstModel stub; wires with_fallback; M3: predictions and promotions copied, null guards |
-| L4 | dictionary/static_dict.rs | src/dictionary/static_dict.cyr + phf.cyr + _static_phf_data.cyr | ✅ ported | 68 | phf → generated CHD perfect hash (3.1.2) over the packed pieces; per-slot decode cache; no load, alloc-free miss / repeated hit / capitals; StaticEntry collapses onto ShbdkDictEntry; M3: Unicode lowercase for non-ASCII words, `shbdk_static_reset` |
-| L5 | dictionary/format/mod.rs | src/dictionary/format/mod.cyr + format/json.cyr + format/records.cyr | ✅ ported | 149 + 64 + 43 | CMUdict + IPA parse/emit, XML, file I/O; **hand-written PronunciationDict JSON codec**; M3: strict readers with line-numbered diagnostics, writers refuse what would not load back, shortest `@freq`, v0.1 JSON shape, and `records.cyr`: a codec + `_eq` for every other record type; 3.2.0: CMUdict keeps and writes the stress digits, JSON `"stress"` |
-| L5 | dictionary/format/pls.rs | src/dictionary/format/pls.cyr | ✅ ported | 29 | W3C PLS XML parse/emit (ipa alphabet); M3: a small XML reader (quotes, CDATA, references, comments, matched tags), every grapheme, `prefer` |
+| L4 | dictionary/static_dict.rs | src/dictionary/static_dict.cyr + phf.cyr + _static_phf_data.cyr | ✅ ported | 79 + 93 | phf → generated CHD perfect hash (3.1.2) over the packed pieces; per-slot decode cache; no load, alloc-free miss / repeated hit / capitals; StaticEntry collapses onto ShbdkDictEntry; M3: Unicode lowercase for non-ASCII words, `shbdk_static_reset`; 3.3.0: kept on the global heap (`tests/scope.tcyr`) |
+| L5 | dictionary/format/mod.rs | src/dictionary/format/mod.cyr + format/json.cyr + format/records.cyr | ✅ ported | 149 + 85 + 53 | CMUdict + IPA parse/emit, XML, file I/O; **hand-written PronunciationDict JSON codec**; M3: strict readers with line-numbered diagnostics, writers refuse what would not load back, shortest `@freq`, v0.1 JSON shape, and `records.cyr`: a codec + `_eq` for every other record type; 3.2.0: CMUdict keeps and writes the stress digits, JSON `"stress"` |
+| L5 | dictionary/format/pls.rs | src/dictionary/format/pls.cyr | ✅ ported | 32 | W3C PLS XML parse/emit (ipa alphabet); M3: a small XML reader (quotes, CDATA, references, comments, matched tags), every grapheme, `prefer` |
 | L5 | dictionary/format/ssml.rs | src/dictionary/format/ssml.cyr | ✅ ported | 21 | SSML <phoneme alphabet ph>word</phoneme> parse/emit; M3: on the XML reader, malformed tags refused |
 | L5 | dictionary/format/binary.rs | src/dictionary/format/binary.cyr | ✅ ported | 82 | hand-rolled compact binary format (SHBD magic+version, LE, 1-byte phonemes); to/from_binary + file I/O; M3: every value checked (a bad region crashed the exporters), writer refuses what does not fit; 3.2.0: version 2 adds stress, written only when present |
-| L6 | dictionary/validate.rs | src/dictionary/validate.cyr | ✅ ported | 70 | inventory + phonotactics validation vs varna; 4 report structs w/ strict JSON codecs + `_eq`; ː and affricate-tie normalization; M3: syllable-aware phonotactics, every varna language, is_consonant by svara class |
-| L6 | dictionary/detect.rs | src/dictionary/detect.cyr | ✅ ported | 33 | script + language detection vs varna script ranges; majority vote; language-hint filter+sort; script-name out-params; M3: strict UTF-8 (ill-formed bytes are U+FFFD) |
+| L6 | dictionary/validate.rs | src/dictionary/validate.cyr | ✅ ported | 85 | inventory + phonotactics validation vs varna; 4 report structs w/ strict JSON codecs + `_eq`; ː and affricate-tie normalization; M3: syllable-aware phonotactics, every varna language, is_consonant by svara class |
+| L6 | dictionary/detect.rs | src/dictionary/detect.cyr | ✅ ported | 78 | script + language detection vs varna script ranges; majority vote; language-hint filter+sort; script-name out-params; M3: strict UTF-8 (ill-formed bytes are U+FFFD) |
 | L6 | dictionary/mod.rs (varna ctors) | src/dictionary/lexicon.cyr | ✅ ported | 23 | from_lexicon + dict.spanish/hindi/german/sanskrit over varna's lexicon API (IPA→phonemes, frequency rank→1/(1+rank)); own module (mod.cyr's non-varna consumers can't link varna); M3: the rank, not the Swadesh index |
-| L6 | dictionary/lazy.rs | src/dictionary/lazy.cyr | ✅ ported | 32 | LazyDict: mmap-open a binary dict (lib/mmap.cyr, real mmap on linux) + file_read_all fallback (AGNOS); eager decode like Rust; handle IS a dict; debug string |
+| L6 | dictionary/lazy.rs | src/dictionary/lazy.cyr | ✅ ported | 42 | LazyDict: mmap-open a binary dict (lib/mmap.cyr, real mmap on linux) + file_read_all fallback (AGNOS); eager decode like Rust; handle IS a dict; debug string |
 | L6 | ffi.rs | — | ❌ dropped | — | FFI is dead in the CYRIUS stack (no C-ABI consumers) — not ported, by decision 2026-07-05 |
-| L6 | wasm.rs | src/wasm.cyr | ✅ ported | 23 | WasmDict handle over inner dict; 12 methods; lookup/prefix_search/coverage cross as JSON (bayan); JSON IPA roundtrip test |
+| L6 | wasm.rs | src/wasm.cyr | ✅ ported | 25 | WasmDict handle over inner dict; 12 methods; lookup/prefix_search/coverage cross as JSON (bayan); JSON IPA roundtrip test |
 | M3 | tests/integration.rs | tests/integration.tcyr | ✅ carried | 100 | all 53 Rust integration tests, one test group each under the Rust name |
+
+### Port log
+
+Written as each step landed, so the counts and open points in it are those of its day.
 
 **7 of ~24 modules ported** — L1 leaf tier + L2 notation complete (L0 error; L1 arpabet, ipa,
 entry, morphology, syllable; L2 notation). Build + smoke + tests green (273 assertions across
@@ -363,20 +395,22 @@ distlib bundle built + consumer-verified; benchmarks captured; docs accurate for
 ## Dependencies
 
 - **stdlib** (declared): syscalls, string, alloc, str, fmt, vec, io, args, assert,
-  fnptr, atomic, sakshi, math, ganita, tagged, hashmap, bayan, mmap, bench, slice, result.
-  `slice` + `result` came in at 3.0.3 for varna; varna 2.6.0's `dist/varna.deps` sidecar lists
+  fnptr, atomic, sakshi, math, ganita, tagged, hashmap, bayan, unicode/casefold,
+  unicode/categories, unicode/properties, mmap, bench, slice, result.
+  `slice` + `result` came in at 3.0.3 for varna; varna's `dist/varna.deps` sidecar lists
   `result` + `hashmap`, both already declared.
-- **svara** (**3.14.0**, git+tag, `dist/svara.cyr`) — the `SVARA_PH_*` phoneme identities (all
-  101 ordinals unchanged since the port). Pulls hisab 3.5.0 / naad 2.3.5 / goonj 2.3.2. Entry files
-  include `lib/{hisab,goonj,naad,svara}.cyr` before the src modules. svara 3.9.0–3.14.0 changed
+- **svara** (**3.15.0**, git+tag, `dist/svara.cyr`) — the `SVARA_PH_*` phoneme identities (all
+  101 ordinals unchanged since the port). Pulls hisab 3.6.0 / naad 2.3.6 / goonj 2.4.0. Entry files
+  include `lib/{hisab,goonj,naad,svara}.cyr` before the src modules. svara 3.9.0–3.15.0 changed
   synthesis output only (tilt, the Rosenberg pulse, formant retargeting, tone, plosives and
-  trills), none of which shabdakosh calls. The bundle is ~350 KB of mostly unreachable code for
+  trills), none of which shabdakosh calls. The bundle is ~370 KB of mostly unreachable code for
   this crate (DCE-eligible); see the roadmap's *lighter bundles* item.
-- **varna** (**2.6.0**, git+tag, `dist/varna.cyr`) — validate/detect + lexicon constructors. Its
+- **varna** (**2.7.0**, git+tag, `dist/varna.cyr`) — validate/detect + lexicon constructors. Its
   optional `[deps.bayan]` (`bayan-json`, default feature) is not pulled into this build: the
   `dist/varna.cyr` bundle does not include its `json.cyr` module. The 23 varna functions shabdakosh
-  calls keep their 2.5.2 signatures; its data changes are listed under *Toolchain* above.
+  calls keep their signatures; its data changes are listed under *Toolchain* above.
 
 ## Consumers
 
-shabda (G2P), dhvani (audio), vansh (voice shell) — will pull `dist/shabdakosh.cyr`.
+shabda (G2P), dhvani (audio), vansh (voice shell), hoosh (LLM gateway, through shabda) — they pull
+`dist/shabdakosh.cyr`.

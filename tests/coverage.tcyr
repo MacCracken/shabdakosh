@@ -92,4 +92,4 @@ var u6 = shbdk_dict_coverage(ucd, "hello\xF0\x9F\x91\x8B");
 assert_eq(shbdk_coverage_covered_tokens(u6), 1, "a trailing emoji strips");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

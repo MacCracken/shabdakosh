@@ -10,7 +10,15 @@ concatenation of its modules in dependency order. You pull that bundle; you do
 **not** build from `src/`. There is no Cargo crate, no `use`, no crates.io — the
 distlib links flat, C-style, with every public symbol `shbdk_`-prefixed.
 
+**Your program then holds the CMU Pronouncing Dictionary's words**, whether or not it looks one up. That
+dictionary's licence asks a program's documentation to carry its notice: copy
+[`LICENSE-CMUDICT`](../../LICENSE-CMUDICT) into your repository, name it in your README, and publish it
+beside the program.
+
 ## 1. Declare the dependency
+
+Your crate needs cyrius 6.7.23 or newer (the `cyrius = "..."` line of its manifest): the text layer
+calls two functions of the stdlib that came with that release, and svara 3.15.0 asks for the same.
 
 In your consumer crate's `cyrius.cyml`, add shabdakosh as a git (or path) dep and
 pull its bundle module:
@@ -18,7 +26,7 @@ pull its bundle module:
 ```toml
 [deps.shabdakosh]
 git = "https://github.com/MacCracken/shabdakosh.git"   # or a local checkout: path = "../shabdakosh"
-tag = "3.1.4"
+tag = "3.3.0"
 modules = ["dist/shabdakosh.cyr"]
 ```
 
@@ -29,25 +37,25 @@ bundle links. shabdakosh is built on two sibling AGNOS crates:
 - **svara** — provides the `SVARA_PH_*` phoneme identities. A pronunciation in
   shabdakosh is a sequence of svara phoneme ordinals, so svara must be present.
   svara itself has a small backend prefix-chain (`hisab` → `goonj` → `naad`),
-  surfaced by the `dist/shabdakosh.deps` sidecar (see §4).
+  which its own manifest names, so `cyrius deps` brings it.
 - **varna** — phoneme inventories, phonotactics, and script/registry metadata.
   Used by `shbdk_validate_inventory` and `shbdk_detect_script`.
 
 ```toml
 [deps.svara]
 git = "https://github.com/MacCracken/svara.git"
-tag = "3.14.0"                  # sibling AGNOS crate
+tag = "3.15.0"                  # sibling AGNOS crate
 modules = ["dist/svara.cyr"]
 
 [deps.varna]
 git = "https://github.com/MacCracken/varna.git"
-tag = "2.6.0"                   # sibling AGNOS crate
+tag = "2.7.0"                   # sibling AGNOS crate
 modules = ["dist/varna.cyr"]
 ```
 
 You also need the **stdlib folds** shabdakosh's bundle expects in scope. At
 minimum this is the set it leans on internally — the O(1) base-dict hashmap, the
-JSON codec fold, the mmap fold behind the lazy on-disk dictionary, plus the usual
+JSON codec fold, the Unicode tables, the mmap fold behind the lazy on-disk dictionary, plus the usual
 alloc/string/vec/fmt/io basics:
 
 ```toml
@@ -56,9 +64,10 @@ stdlib = [
     "syscalls", "string", "alloc", "str", "fmt", "vec", "io", "args",
     "assert", "fnptr", "atomic", "sakshi", "math", "ganita", "tagged",
     "hashmap",   # base-dictionary store (the hashbrown replacement)
-    "bayan",     # JSON codecs, and the Unicode tables the text layer uses
-    "mmap",      # the lazy dictionary (shbdk_lazy_open) and the IPA symbol table
-    "slice", "result",   # leaves the varna bundle needs (2.6.0: result + hashmap)
+    "bayan",     # JSON codecs
+    "unicode",   # lowercasing, whitespace and punctuation (inside bayan before cyrius 6.7.19)
+    "mmap",      # the lazy dictionary (shbdk_lazy_open)
+    "slice", "result",   # leaves the varna bundle needs (result + hashmap)
 ]
 ```
 
@@ -72,9 +81,8 @@ cyrius deps
 ```
 
 This resolves and vendors shabdakosh, svara, varna, and the stdlib folds into your
-crate's `lib/` so they can be `include`d. `cyrius deps` reads the
-`dist/shabdakosh.deps` sidecar (see §4) to pull svara's backend fold requires in
-transitively — you do not list `hisab`/`goonj`/`naad` yourself.
+crate's `lib/` so they can be `include`d. It follows svara's manifest to
+`hisab`/`goonj`/`naad`, so you do not list those yourself.
 
 ## 3. Include and call it
 
@@ -144,7 +152,7 @@ if (phonemes == 0) {
     println("unknown word");
 } else {
     println_int(vec_len(phonemes));               # phoneme count
-    println(shbdk_phonemes_to_ipa(phonemes));    # e.g. "hɛloʊ"
+    println(shbdk_phonemes_to_ipa(phonemes));    # "həloʊ"
 }
 ```
 
@@ -199,21 +207,19 @@ functions use `0 == ok`.
 
 Alongside the bundle, shabdakosh ships `dist/shabdakosh.deps` — a small
 auto-generated sidecar (written by `cyrius distlib`, consumed by `cyrius deps`)
-that lists the **stdlib fold requires** the bundle needs left in scope. For
-shabdakosh this is svara's backend chain:
+that lists the **stdlib folds** the bundle needs beyond what its other dependencies
+bring. For shabdakosh 3.3.0 that is one:
 
 ```
-hisab
-goonj
-naad
+unicode
 ```
 
-You do not edit or hand-manage this file — `cyrius deps` reads it and pulls those
-folds in transitively when it vendors shabdakosh. It exists because the distlib is
-a flat concatenation with no internal `include`s, so its required folds have to be
-declared out-of-band. If a `cyrius build` of your consumer fails with an
-undefined `hisab_*`/`goonj_*`/`naad_*` symbol, it means the sidecar was not
-honored — re-run `cyrius deps` and confirm the three folds landed in your `lib/`.
+You do not edit or hand-manage this file — `cyrius deps` reads it and brings the
+fold when it vendors shabdakosh, also if your own list does not name it. It exists
+because the distlib is a flat concatenation with no internal `include`s, so its
+required folds have to be declared out-of-band. If a `cyrius build` of your consumer
+fails with an undefined `unicode_*` or `GC_*` symbol, the sidecar was not
+honored — re-run `cyrius deps` and confirm that `lib/unicode/` is there.
 
 ## See also
 

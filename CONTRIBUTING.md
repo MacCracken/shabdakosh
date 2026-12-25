@@ -66,7 +66,8 @@ cyrius bench                   # benchmarks (auto-discovers benches/)
    cyrius build programs/gen_cmudict.cyr build/gen_cmudict && ./build/gen_cmudict
    ```
 
-   This overwrites `src/dictionary/_cmudict_data.cyr`.
+   This overwrites `src/dictionary/_cmudict_data.cyr` and `_static_phf_data.cyr`. Then run `cyrius distlib`
+   and `scripts/check-cmudict-notice.sh`: the CMU dictionary's notice must stay with the words.
 5. Add or extend a `.tcyr` test under `tests/` covering the new words.
 
 ## Benchmarks
@@ -77,4 +78,5 @@ and `benches/history.csv`.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under GPL-3.0.
+By contributing, you agree that your contributions will be licensed under GPL-3.0-only (version 3 of
+the License only).

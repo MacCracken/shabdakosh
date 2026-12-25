@@ -445,7 +445,7 @@ fn fail(t, k, why): i64 {
     str_builder_add_cstr(sb, "FAIL: ");
     str_builder_add_cstr(sb, why);
     say(str_cstr(str_builder_build(sb)));
-    syscall(60, 1);
+    syscall(SYS_EXIT, 1);
     return 1;
 }
 
@@ -712,4 +712,4 @@ fn main(): i64 {
 }
 
 var r = main();
-syscall(60, r);
+syscall(SYS_EXIT, r);

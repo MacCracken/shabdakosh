@@ -28,7 +28,7 @@ fn _shbdk_rec_parse(input): i64 {
     shbdk_clear_error();
     if (input == 0) { return _shbdk_fail("no input"); }
     var root = json_v_parse_buf(input, strlen(input));
-    if (root == 0) { return _shbdk_fail("JSON parse error: not valid JSON"); }
+    if (root == 0) { return _shbdk_json_refused(); }
     return root;
 }
 
@@ -36,8 +36,9 @@ fn _shbdk_rec_bad(msg): i64 {
     return _shbdk_json_bad(0, msg);
 }
 
+# The record as text, or 0 when a string in it is not well-formed UTF-8.
 fn _shbdk_rec_build(v): cstring {
-    return str_data(json_v_build(v));
+    return _shbdk_document(json_v_build(v));
 }
 
 # JSON array of the ints in vec `v`.
@@ -94,7 +95,7 @@ fn _shbdk_rec_get_int(obj, key, out): i64 {
 # The number field `key` of `obj` (f64 bits) into store64(out). 1, or 0.
 fn _shbdk_rec_get_num(obj, key, out): i64 {
     var v = bayan_json_v_obj_get_by_cstr(obj, key);
-    if (v == 0 || (json_v_is_int(v) == 0 && json_v_is_float(v) == 0)) { return _shbdk_rec_field_bad(key, "a number"); }
+    if (v == 0 || _shbdk_jsonv_is_num(v) == 0) { return _shbdk_rec_field_bad(key, "a number"); }
     store64(out, json_v_float(v));
     return 1;
 }

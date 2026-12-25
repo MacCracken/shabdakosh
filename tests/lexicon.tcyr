@@ -83,4 +83,4 @@ assert_neq(lu, 0, "non-ASCII capital lowercased with Unicode semantics");
 assert_eq(shbdk_pronunciation_has_frequency(shbdk_dict_entry_primary(lu)), 0, "no rank -> no frequency");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

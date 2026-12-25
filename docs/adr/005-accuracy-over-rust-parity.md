@@ -90,11 +90,11 @@ standing record of why the port's output differs from the Rust's.
     - inputs the readers used to accept.
   - The readers and writers do more checking: `to_ipa` +12%, `to_cmudict` +8–10%, binary +1–14%.
 - **Neutral**:
-  - Some inaccuracies are not this crate's to fix, and are tracked as upstream items in the
-    roadmap:
-    - varna's English inventory lacks /ɜ/, /aɪ/, /aʊ/ and /ɔɪ/;
-    - varna's Latin range stops at U+024F;
-    - Japanese kanji-only words never hint `ja`.
+  - Some inaccuracies were not this crate's to fix, and were tracked as upstream items in the
+    roadmap. varna 2.7.0 repaired all three, and 3.3.0 uses it:
+    - varna's English inventory lacked /ɜ/, /aɪ/, /aʊ/ and /ɔɪ/;
+    - varna's Latin range stopped at U+024F;
+    - Japanese kanji-only words never hinted `ja`.
   - svara has no nasal-vowel phonemes, so the IPA reader keeps a nasal vowel's base vowel.
 
 ## Alternatives considered

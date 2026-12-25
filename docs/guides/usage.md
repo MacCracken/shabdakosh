@@ -308,6 +308,7 @@ The reader is a real XML reader: attributes in either quote style, comments, pro
 instructions, CDATA and character references, and an end tag must close its start tag.
 Every `<grapheme>` of a `<lexeme>` gets its pronunciations, `prefer="true"` ones first.
 Only the `ipa` alphabet is read; another one (on the lexicon or a phoneme) is an error.
+The writer returns `0` for a word that is not well-formed UTF-8.
 
 ### SSML `<phoneme>` tags
 
@@ -334,6 +335,10 @@ language, and the user overlay):
 var json = shbdk_to_json(d);                     # cstr
 var back = shbdk_from_json(json);                # dict, or 0 (shbdk_last_error() says why)
 ```
+
+The document must be strict JSON (RFC 8259): a raw control character in a string, text that is not
+UTF-8 or a number no float can hold refuses it, and the reason names the byte. The JSON writers, for
+the dictionary and for every record below, return `0` for a string that is not well-formed UTF-8.
 
 The reader checks the schema: `entries` is required, a phoneme is an integer 0–100, a
 frequency a number 0.0–1.0, a region `"GA"` / `"RP"`, an entry has at least one
@@ -500,7 +505,20 @@ predicted phonemes, so a model may reuse one buffer.
 ## varna: Validation and Detection
 
 These use the `varna` dependency (bare `phoneme_*` / `script_*` symbols that link
-alongside svara). shabda bridges svara `SVARA_PH_*` ordinals to varna IPA internally.
+alongside svara). shabdakosh bridges svara `SVARA_PH_*` ordinals to varna IPA internally.
+
+varna 2.7.0 builds each of its tables with `alloc`, at the first call that needs it, and keeps it for the
+rest of the process. The calls below, and `shbdk_dict_spanish()` / `_hindi()` / `_german()`, have it build
+them on the global heap, so they work in an allocation scope (`alloc_push`) and after it. Three cases stay
+with the caller:
+
+- **You call varna yourself**, as `phoneme_spanish()` in the first example below. In a scope, that table lies
+  in the scope and is lost with it, for shabdakosh's calls too. Make the first call for each language before
+  the first scope, or use `shbdk_dict_validate(d)`.
+- **All 16 scopes that the stdlib allows are open.** Then there is no way to the global heap. Make the first
+  call of each function, for each language, with fewer open.
+- **`alloc_reset()`** empties the global heap, varna's tables with it, and varna has no call to start again.
+  Do not call it in a program that uses these functions afterwards.
 
 ### Inventory validation
 
@@ -516,7 +534,9 @@ var word  = shbdk_invalid_entry_word(first);                   # offending word 
 var phs   = shbdk_invalid_entry_invalid_phonemes(first);       # the offending phonemes
 ```
 
-Membership treats `ɔ`/`ɔː` (length) and `t͡ʃ`/`tʃ` (the affricate tie) as one phoneme.
+Membership treats `ɔ`/`ɔː` (length), `t͡ʃ`/`tʃ` (the affricate tie) and `ɜ`/`ɝ`/`ɚ` (the
+NURSE vowel) as one phoneme. The built-in English dictionary is all within varna's English
+inventory.
 
 Convenience wrappers validate against the dict's own language tag:
 `shbdk_dict_validate(d)` and `shbdk_dict_validate_phonotactics(d)` — for every language
@@ -534,7 +554,9 @@ coda. The built-in English dictionary has no English phonotactic violation.
 var script = shbdk_detect_script("hello");   # "Latn" (cstr), or 0 if undetermined
 # A majority vote over the word's code points, except that Han mixed with kana reports "Kana"
 # (ひら漢字) and Han mixed with Hangul reports "Hang": Han is shared, kana and Hangul name the language.
+# A mark that several scripts share (the comma of 你好、) has no vote.
 var hints  = shbdk_detect_language_hint("नमस्ते");   # vec of language codes (cstr), sorted
+                                                     # ("日本" gives ja, ko, lzh, zh)
 
 # script name via out-params; returns 1 on success, 0 otherwise.
 var out_code = alloc(8);
@@ -587,9 +609,10 @@ var n   = shbdk_static_len();                    # 10617, a generated constant
 The entry a hit returns is the static dictionary's own and the same pointer every time,
 so treat it as read-only. For a full `PronunciationDict` handle over the same data (prefix
 search, export, merge), `shbdk_static_dict()` builds one on first use and caches it; its
-entries are separate objects with the same content. Both caches live in the allocator like
-any other allocation: after `alloc_reset()`, call `shbdk_static_reset()` before the next
-static lookup.
+entries are separate objects with the same content. Both caches live on the global heap, also
+when the caller has an allocation scope open (`alloc_push`), so closing the scope and resetting
+its arena leaves them whole. After `alloc_reset()`, which empties the global heap, call
+`shbdk_static_reset()` before the next static lookup.
 
 ---
 
@@ -650,4 +673,6 @@ if (d == 0) {
 ```
 
 Each parse / load entry point clears it on entry, so it describes the last failure (and is
-`""` after a success). `shbdk_err_to_json(err, detail)` writes `{"DictParseError":"..."}`.
+`""` after a success). What `shbdk_last_error()` returns is a copy, so a later failure does not
+change it. A reason of more than 4,349 bytes is cut and ends in `...`.
+`shbdk_err_to_json(err, detail)` writes `{"DictParseError":"..."}`.

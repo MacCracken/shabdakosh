@@ -254,5 +254,41 @@ while (ti < shbdk_validation_report_invalid_count(rtie)) {
 }
 assert_eq(tie_bad, 0, "t͡ʃ is in varna's English inventory");
 assert_eq(_shbdk_inventory_has_normalized(phoneme_english(), "tʃ"), 1, "a bare tʃ matches t͡ʃ");
+
+# ================================================================
+# 3.3.0 / varna 2.7.0: varna's English has the NURSE vowel, spelled ɝ, and aɪ aʊ ɔɪ, so
+# every sound of the English dictionary is in it. (With varna 2.6.0, which had none of
+# the four, 3,113 words were flagged.)
+test_group("the English dictionary is within varna's English inventory");
+var evr = shbdk_dict_validate(shbdk_dict_english());
+assert_neq(evr, 0, "a report");
+assert_streq(shbdk_validation_report_language(evr), "en", "against English");
+assert_eq(shbdk_validation_report_invalid_count(evr), 0, "no word is flagged");
+
+test_group("NURSE is one vowel, spelled ɜ, ɝ or ɚ");
+# An inventory whose one vowel is `ipa`.
+fn _one_vowel(ipa): i64 {
+    var b = phoneme_builder_new("xx", "Test");
+    phoneme_builder_vowel(b, ipa, Height.OpenMid, Backness.Central, 0);
+    return phoneme_builder_build(b);
+}
+assert_eq(_shbdk_inventory_has_normalized(_one_vowel("ɜ"), "ɜ"), 1, "ɜ");
+assert_eq(_shbdk_inventory_has_normalized(_one_vowel("ɜː"), "ɜ"), 1, "ɜː");
+assert_eq(_shbdk_inventory_has_normalized(_one_vowel("ɝ"), "ɜ"), 1, "ɝ");
+assert_eq(_shbdk_inventory_has_normalized(_one_vowel("ɝː"), "ɜ"), 1, "ɝː");
+assert_eq(_shbdk_inventory_has_normalized(_one_vowel("ɚ"), "ɜ"), 1, "ɚ");
+assert_eq(_shbdk_inventory_has_normalized(_one_vowel("ə"), "ɜ"), 0, "ə is another vowel");
+assert_eq(_shbdk_inventory_has_normalized(_one_vowel("ɝ"), "ə"), 0, "and ɝ is not ə");
+assert_eq(_shbdk_inventory_has_normalized(_one_vowel("ɝ"), "ɛ"), 0, "nor ɛ");
+
+test_group("a report about a word that is not UTF-8 is not written");
+var bwd = shbdk_dict_new();
+shbdk_dict_insert(bwd, "caf\xE9", _v1(SVARA_PH_VOWEL_ASH));
+var bwr = shbdk_validate_inventory(bwd, phoneme_spanish());
+assert_eq(shbdk_validation_report_invalid_count(bwr), 1, "the word is flagged");
+assert_eq(shbdk_validation_report_to_json(bwr), 0, "the report");
+assert_streq(shbdk_last_error(), "cannot write a string that is not well-formed UTF-8", "says so");
+assert_eq(shbdk_invalid_entry_to_json(vec_get(shbdk_validation_report_invalid_entries(bwr), 0)), 0, "its entry");
+
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

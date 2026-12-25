@@ -1,0 +1,40 @@
+# tests/limit_as.cyr — a limit on the process's address space, for the suites that hold
+# what happens when the kernel refuses memory. Include it after the stdlib. (qemu-user
+# does not pass this limit on, so those tests need a real kernel.)
+#
+# Linux only: AGNOS has no such limit. On every other target this file declares nothing,
+# so a suite must keep its calls under CYRIUS_TARGET_LINUX too, or it does not build there.
+#
+# The stdlib reads a limit (sys_getrlimit) and has no call that sets one: prlimit64 is
+# number 302 on x86_64 and 261 on aarch64.
+#ifdef CYRIUS_TARGET_LINUX
+#ifdef CYRIUS_ARCH_AARCH64
+var _SYS_PRLIMIT64 = 261;
+#else
+var _SYS_PRLIMIT64 = 302;
+#endif
+var _RLIMIT_AS = 9;
+
+# Set the soft limit on address space to `soft` bytes, keeping the hard one; stores the
+# soft limit it replaces at `old`. 0 on success.
+fn _limit_as(soft, old): i64 {
+    var lim[16];
+    if (sys_getrlimit(_RLIMIT_AS, &lim) != 0) { return 0 - 1; }
+    if (old != 0) { store64(old, load64(&lim)); }
+    store64(&lim, soft);
+    return syscall(_SYS_PRLIMIT64, 0, _RLIMIT_AS, &lim, 0);
+}
+
+# Bytes of address space in use: the first field of /proc/self/statm, in pages.
+fn _mapped_bytes(): i64 {
+    var sb[256];
+    var n = file_read_all("/proc/self/statm", &sb, 255);
+    var pages = 0;
+    var i = 0;
+    while (i < n && load8(&sb + i) >= 48 && load8(&sb + i) <= 57) {
+        pages = pages * 10 + load8(&sb + i) - 48;
+        i = i + 1;
+    }
+    return pages * 4096;
+}
+#endif

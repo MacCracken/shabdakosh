@@ -141,12 +141,15 @@ fn shbdk_phoneme_to_ipa(ph): cstring {
     return 0;   # null cstr == None
 }
 
-# The parse table lives in its own anonymous mapping (never the bump arena: a
-# consumer's alloc_reset() must not pull it out from under the next lookup; and not
-# static data, which would add 22 KB to every binary). Rows are sorted by first
-# byte, then longest symbol first, so the greedy match takes t͡ʃ before t and aɪ
-# before a; START[b] .. START[b + 1] are the rows that start with byte b. Each
-# table below is an address inside the mapping, in 8-byte slots.
+# The parse table is static storage, filled by the first lookup: a consumer's
+# alloc_reset(), or the end of the allocation scope it had open, must not pull it out
+# from under the next one. (3.3.0: it was an anonymous mapping, and on AGNOS, which has
+# none, a heap block that such a reset did take. A zeroed global costs no file bytes
+# since cyrius 6.7.20.) Rows are sorted by first byte, then longest symbol first, so
+# the greedy match takes t͡ʃ before t and aɪ before a; START[b] .. START[b + 1] are the
+# rows that start with byte b. Each table below is an address inside _SHBDK_IPA_TAB, in
+# 8-byte slots.
+var _SHBDK_IPA_TAB: i64[3072];
 var _SHBDK_IPA_SYM = 0;     # 128 rows: symbol cstr (a string literal)
 var _SHBDK_IPA_PH = 0;      # 128 rows: svara phoneme
 var _SHBDK_IPA_LEN = 0;     # 128 rows: symbol byte length
@@ -154,13 +157,12 @@ var _SHBDK_IPA_START = 0;   # 257 slots: first byte -> first row
 var _SHBDK_IPA_EXT = 0;     # 101 slots: phoneme -> how many longer symbols start with its canonical one
 var _SHBDK_IPA_CONT = 0;    # 101 * 16 slots: phoneme * 16 + j -> the rest of the j-th such symbol
 var _SHBDK_IPA_CB = 0;      # 101 * 32 bytes: phoneme * 32 + byte / 8 -> bitmap of those rests' first bytes
-var _SHBDK_IPA_BYTES = 24576;
 var _SHBDK_IPA_ROWS = 0;
 var _SHBDK_IPA_READY = 0;
 
 fn _shbdk_ipa_add(sym, ph): i64 {
     var r = _SHBDK_IPA_ROWS;
-    if (r >= 128) { return 0; }   # the mapping holds 128 rows (120 are used)
+    if (r >= 128) { return 0; }   # there is room for 128 rows (120 are used)
     store64(_SHBDK_IPA_SYM + r * 8, sym);
     store64(_SHBDK_IPA_PH + r * 8, ph);
     store64(_SHBDK_IPA_LEN + r * 8, strlen(sym));
@@ -191,13 +193,7 @@ fn _shbdk_ipa_swap(a, b): i64 {
 
 fn _shbdk_ipa_tab(): i64 {
     if (_SHBDK_IPA_READY == 1) { return 1; }
-    var mem = mmap_anon(_SHBDK_IPA_BYTES);
-    if (mem == 0) {
-        # no anonymous mapping (AGNOS): fall back to the allocator, zeroed
-        mem = alloc(_SHBDK_IPA_BYTES);
-        var z = 0;
-        while (z < _SHBDK_IPA_BYTES) { store64(mem + z, 0); z = z + 8; }
-    }
+    var mem = &_SHBDK_IPA_TAB;
     _SHBDK_IPA_SYM = mem;
     _SHBDK_IPA_PH = mem + 1024;
     _SHBDK_IPA_LEN = mem + 2048;

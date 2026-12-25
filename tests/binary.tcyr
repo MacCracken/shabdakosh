@@ -310,4 +310,4 @@ assert_eq(load8(str_data(shbdk_to_binary(shbdk_dict_english_minimal())) + 4), 1,
   "a dictionary without stress still writes version 1");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

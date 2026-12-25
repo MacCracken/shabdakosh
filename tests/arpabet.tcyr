@@ -122,4 +122,4 @@ assert_eq(tsbad, 0, "no ordinal 0..100 disagrees");
 assert_eq(tsn, 17, "17 vowel ordinals");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

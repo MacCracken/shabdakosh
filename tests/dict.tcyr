@@ -390,6 +390,73 @@ shbdk_dict_insert(ud, "ΟΔΟΣ", _v1(SVARA_PH_VOWEL_O));
 assert_neq(shbdk_dict_lookup(ud, "οδος"), 0, "a word-final capital sigma lowercases to ς");
 assert_eq(shbdk_dict_lookup(ud, "οδοσ"), 0, "not to σ");
 
+# ================================================================
+# 3.3.0: the key of a lookup is on the stack, and so is the lowercase copy of a word
+# with capitals of up to 254 bytes. (It was a Str from the heap for every lookup, which
+# nothing freed: 16 bytes, and the copy as well for a word with capitals.)
+test_group("a lookup allocates nothing");
+var na = shbdk_dict_english();
+shbdk_dict_insert(na, "über", _v1(SVARA_PH_VOWEL_Y));
+var na_hits = 0;
+var na_u = alloc_used();
+var na_i = 0;
+while (na_i < 100) {
+    if (shbdk_dict_lookup(na, "hello") != 0) { na_hits = na_hits + 1; }
+    if (shbdk_dict_lookup(na, "HELLO") != 0) { na_hits = na_hits + 1; }
+    if (shbdk_dict_lookup_all(na, "über") != 0) { na_hits = na_hits + 1; }
+    if (shbdk_dict_lookup_entry(na, "ÜBER") != 0) { na_hits = na_hits + 1; }
+    if (shbdk_dict_lookup(na, "zxqvbnm") != 0) { na_hits = na_hits + 1; }
+    if (shbdk_dict_lookup(na, "ZXQVBNM") != 0) { na_hits = na_hits + 1; }
+    na_i = na_i + 1;
+}
+assert_eq(alloc_used() - na_u, 0, "600 lookups allocated nothing");
+assert_eq(na_hits, 400, "the 400 words that are there were found");
+
+# U+023A Ⱥ (2 bytes) lowercases to U+2C65 ⱥ (3 bytes): of all mappings only this one, U+023E
+# and U+0130 grow. `count` of them, then `tail` letters A.
+fn _grow_word(count, tail, upper): cstring {
+    var p = alloc(count * 3 + tail + 1);
+    var o = 0;
+    var i = 0;
+    while (i < count) {
+        if (upper == 1) {
+            store8(p + o, 0xC8); store8(p + o + 1, 0xBA);
+            o = o + 2;
+        } else {
+            store8(p + o, 0xE2); store8(p + o + 1, 0xB1); store8(p + o + 2, 0xA5);
+            o = o + 3;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while (i < tail) {
+        if (upper == 1) { store8(p + o, 65); } else { store8(p + o, 97); }
+        o = o + 1;
+        i = i + 1;
+    }
+    store8(p + o, 0);
+    return p;
+}
+test_group("lookups of long words with capitals: on the stack to 254 bytes, then a copy");
+var lw = shbdk_dict_new();
+shbdk_dict_insert(lw, _grow_word(0, 254, 0), _v1(SVARA_PH_VOWEL_A));
+shbdk_dict_insert(lw, _grow_word(0, 255, 0), _v1(SVARA_PH_VOWEL_E));
+shbdk_dict_insert(lw, _grow_word(127, 0, 0), _v1(SVARA_PH_VOWEL_I));
+shbdk_dict_insert(lw, _grow_word(127, 1, 0), _v1(SVARA_PH_VOWEL_O));
+shbdk_dict_insert(lw, _grow_word(1000, 0, 0), _v1(SVARA_PH_VOWEL_U));
+var w254 = _grow_word(0, 254, 1);
+var w255 = _grow_word(0, 255, 1);
+var g254 = _grow_word(127, 0, 1);
+var g255 = _grow_word(127, 1, 1);
+var g2000 = _grow_word(1000, 0, 1);
+var lw_u = alloc_used();
+assert_eq(vec_get(shbdk_dict_lookup(lw, w254), 0), SVARA_PH_VOWEL_A, "254 letters");
+assert_eq(vec_get(shbdk_dict_lookup(lw, g254), 0), SVARA_PH_VOWEL_I, "254 bytes that lowercase to 381");
+assert_eq(alloc_used() - lw_u, 0, "neither allocated");
+assert_eq(vec_get(shbdk_dict_lookup(lw, w255), 0), SVARA_PH_VOWEL_E, "255 letters");
+assert_eq(vec_get(shbdk_dict_lookup(lw, g255), 0), SVARA_PH_VOWEL_O, "255 bytes that lowercase to 382");
+assert_eq(vec_get(shbdk_dict_lookup(lw, g2000), 0), SVARA_PH_VOWEL_U, "2,000 bytes that lowercase to 3,000");
+
 test_group("diff: frequencies compared by value");
 fn _fd(f): i64 {
     var d = shbdk_dict_new();
@@ -420,4 +487,4 @@ assert_eq(vec_get(shbdk_dict_lookup(shbdk_dict_english_minimal(), "he"), 1), SVA
 assert_eq(vec_get(shbdk_dict_lookup(shbdk_dict_english(), "see"), 1), SVARA_PH_VOWEL_LONG_I, "see /siː/ (was /se/)");
 
 var rc = assert_summary();
-syscall(60, rc);
+syscall(SYS_EXIT, rc);

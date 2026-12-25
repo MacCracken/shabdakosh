@@ -84,7 +84,8 @@ fn _shbdk_map_to_jsonv(m): i64 {
     return obj;
 }
 
-# Serialize a PronunciationDict to a JSON cstr.
+# Serialize a PronunciationDict to a JSON cstr, or 0 (shbdk_last_error() says why) when
+# a word or the language is not well-formed UTF-8.
 #must_use
 fn shbdk_to_json(dict): cstring {
     var root = json_v_obj_new();
@@ -94,7 +95,7 @@ fn shbdk_to_json(dict): cstring {
     }
     json_v_obj_set(root, str_from("entries"), _shbdk_map_to_jsonv(shbdk_dict_entries(dict)));
     json_v_obj_set(root, str_from("user_entries"), _shbdk_map_to_jsonv(shbdk_dict_user_entries(dict)));
-    return str_data(json_v_build(root));
+    return _shbdk_document(json_v_build(root));
 }
 
 # ---- from_json (parse via the DOM) -------------------------------------------
@@ -142,6 +143,13 @@ fn _shbdk_json_bad(word, msg): i64 {
     return _shbdk_fail(str_data(str_builder_build(sb)));
 }
 
+# 1 if `v` is a JSON number. An integer from 2^63 to 2^64 - 1 has a tag of its own since
+# bayan 1.11.2, and is neither an int nor a float to the two older checks (3.3.0).
+fn _shbdk_jsonv_is_num(v): i64 {
+    if (json_v_is_int(v) == 1 || json_v_is_float(v) == 1 || bayan_json_v_is_uint(v) == 1) { return 1; }
+    return 0;
+}
+
 fn _shbdk_pron_from_jsonv(pobj, word): i64 {
     if (json_v_is_obj(pobj) == 0) { return _shbdk_json_bad(word, "a pronunciation must be an object"); }
     var phon = _shbdk_phonemes_from_jsonv(bayan_json_v_obj_get_by_cstr(pobj, "phonemes"), word);
@@ -149,7 +157,7 @@ fn _shbdk_pron_from_jsonv(pobj, word): i64 {
     var pron = shbdk_pronunciation_new(phon);
     var fq = bayan_json_v_obj_get_by_cstr(pobj, "frequency");
     if (fq != 0 && json_v_is_null(fq) == 0) {
-        if (json_v_is_int(fq) == 0 && json_v_is_float(fq) == 0) {
+        if (_shbdk_jsonv_is_num(fq) == 0) {
             return _shbdk_json_bad(word, "\"frequency\" must be a number");
         }
         if (shbdk_frequency_is_valid(json_v_float(fq)) == 0) {
@@ -247,7 +255,7 @@ fn shbdk_from_json(input): i64 {
     shbdk_clear_error();
     if (input == 0) { return _shbdk_fail("no input"); }
     var root = json_v_parse_buf(input, strlen(input));
-    if (root == 0) { return _shbdk_fail("JSON parse error: not valid JSON"); }
+    if (root == 0) { return _shbdk_json_refused(); }
     if (json_v_is_obj(root) == 0) { return _shbdk_json_bad(0, "the document must be an object"); }
     var dict = shbdk_dict_new();
     var lang = bayan_json_v_obj_get_by_cstr(root, "language");
