@@ -17,9 +17,31 @@ the CHANGELOG under 3.1.2, and **M3**, the retirement of `rust-old/`, under 3.1.
 
 ## Start here
 
-Nothing is waiting to be started. 3.4.0 grew the word list
-([how](../guides/growing-the-word-list.md)). What comes next is under *Waiting*, or is shabda's: regular inflections of
-words that no list has.
+### 1. A dictionary that needs no loading, and says when its memory is refused
+
+**Wrong today.** `shbdk_dict_english()` crashes when it is refused some of its memory: `shbdk_pronunciation_new`,
+`shbdk_dict_entry_new` and `shbdk_dict_new` write to what `alloc` gives them without looking at it. Through shabda's
+`shabda_g2p_new`, 189 of 198 refusals tried ended in a fault (2026-12-30). kiran asks for an error, so that a game does not
+end over it. And the loading makes 230,000 allocations and takes 14 ms and 16.7 MB (7.0 MB with 10,617 words) in each program that speaks, for 22,985 words
+of which it will say a few hundred.
+
+**Approach.** The perfect hash of `static_dict.cyr` finds a word without any of that. What stands in the way is its cache: a
+first lookup decodes the entry and keeps it in a global, on the global heap, so two threads may not look words up at
+once, and a conversion would no longer take its memory from its caller alone. So:
+
+- `shbdk_static_decode_a(a, word)`: the entry of `word`, decoded into Allocator `a` and kept nowhere. 0 when there is none, and
+  an error of its own when `a` refuses.
+- shabda asks the engine's dictionary first, which then holds only what the program added, and this second.
+
+**First step.** Measure it: decode the entry of each word of a text anew, against the lookup in the map (77 ns).
+
+**Done when**
+
+- every entry it decodes is the one `shbdk_dict_english()` has, on all 22,985 words;
+- a refusal at each of its allocations gives the error, and writes nothing outside its blocks (shabda's
+  `tests/refused.tcyr` shows how);
+- four threads look words up at once, each into its own arena;
+- `shbdk_dict_english()` keeps its result, and ends the process with a line on stderr where it crashes now.
 
 ## Waiting
 
