@@ -291,9 +291,9 @@ fn _shbdk_read_file_str(path): i64 {
 # ---- construction ------------------------------------------------------------
 #must_use
 fn shbdk_dict_new(): i64 {
-    var d = alloc(24);
-    store64(d + 0, map_new_str());
-    store64(d + 8, map_new_str());
+    var d = _shbdk_got(alloc(24));
+    store64(d + 0, _shbdk_got(map_new_str()));
+    store64(d + 8, _shbdk_got(map_new_str()));
     store64(d + 16, 0);
     return d;
 }
@@ -301,9 +301,9 @@ fn shbdk_dict_new(): i64 {
 # The built-in English dictionary (22,985 entries from the generated data).
 #must_use
 fn shbdk_dict_english(): i64 {
-    var d = alloc(24);
+    var d = _shbdk_got(alloc(24));
     store64(d + 0, shbdk_cmudict_english());
-    store64(d + 8, map_new_str());
+    store64(d + 8, _shbdk_got(map_new_str()));
     store64(d + 16, "en");
     return d;
 }
@@ -311,9 +311,9 @@ fn shbdk_dict_english(): i64 {
 # From a pre-built base entries map.
 #must_use
 fn shbdk_dict_from_entries(entries): i64 {
-    var d = alloc(24);
+    var d = _shbdk_got(alloc(24));
     store64(d + 0, entries);
-    store64(d + 8, map_new_str());
+    store64(d + 8, _shbdk_got(map_new_str()));
     store64(d + 16, 0);
     return d;
 }

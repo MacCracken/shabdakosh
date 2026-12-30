@@ -74,17 +74,23 @@ fn _shbdk_vec_sized(n): i64 {
     if (cap < 1) { cap = 1; }
     var v = alloc(24 + cap * 8);
     if (v == 0) { return 0; }
+    _shbdk_vec_head(v, n, cap);
+    memset(v + 24, 0, cap * 8);
+    return v;
+}
+
+# Write the header of such a vec at `v`: `n` elements, room for `cap`, the data behind it.
+fn _shbdk_vec_head(v, n, cap): i64 {
     store64(v, v + 24);
     store64(v + 8, n);
     store64(v + 16, cap);
-    memset(v + 24, 0, cap * 8);
-    return v;
+    return 0;
 }
 
 # new(phonemes) — no frequency / region / stress metadata. Takes the vec over (not copied).
 #must_use
 fn shbdk_pronunciation_new(phonemes): i64 {
-    var p = alloc(32);
+    var p = _shbdk_got(alloc(32));
     store64(p + 0, phonemes);
     store64(p + 8, SHBDK_FREQ_NONE);
     store64(p + 16, SHBDK_REGION_NONE);
@@ -318,8 +324,8 @@ fn _shbdk_sort_by_frequency(prons): i64 {
 # Entry with a single pronunciation.
 #must_use
 fn shbdk_dict_entry_new(pronunciation): i64 {
-    var e = alloc(8);
-    var prons = vec_new();
+    var e = _shbdk_got(alloc(8));
+    var prons = _shbdk_got(vec_new());
     vec_push(prons, pronunciation);
     store64(e + 0, prons);
     return e;
@@ -328,7 +334,7 @@ fn shbdk_dict_entry_new(pronunciation): i64 {
 # Fresh copy of a phoneme vec (vec of i64 ordinals).
 #must_use
 fn shbdk_phonemes_clone(v): i64 {
-    var out = vec_new();
+    var out = _shbdk_got(vec_new());
     var n = vec_len(v);
     var i = 0;
     while (i < n) {
@@ -353,7 +359,7 @@ fn shbdk_dict_entry_from_phonemes(phonemes): i64 {
 fn shbdk_dict_entry_from_pronunciations(prons): i64 {
     if (vec_len(prons) == 0) { return 0; }
     _shbdk_sort_by_frequency(prons);
-    var e = alloc(8);
+    var e = _shbdk_got(alloc(8));
     store64(e + 0, prons);
     return e;
 }

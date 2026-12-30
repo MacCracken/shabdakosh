@@ -597,7 +597,7 @@ var empty   = shbdk_dict_diff_is_empty(dd);    # 1 if identical
 
 The built-in English dictionary behind a compile-time perfect hash, the port of the Rust
 `phf` static. Nothing is loaded: the first lookup in a process costs ~35 µs rather than
-the ~14 ms `shbdk_dict_english()` takes to build a dictionary, and a lookup is ~124 ns.
+the ~10 ms `shbdk_dict_english()` takes to build a dictionary, and a lookup is ~124 ns.
 A miss, a repeated hit and a capitalised word (`"Hello"`) allocate nothing:
 
 ```
@@ -609,7 +609,21 @@ var n   = shbdk_static_len();                    # 22985, a generated constant
 The entry a hit returns is the static dictionary's own and the same pointer every time,
 so treat it as read-only. For a full `PronunciationDict` handle over the same data (prefix
 search, export, merge), `shbdk_static_dict()` builds one on first use and caches it; its
-entries are separate objects with the same content. Both caches live on the global heap, also
+entries are separate objects with the same content.
+
+**For a server, a game, or anything with threads,** decode the entry into memory of your own (3.5.0). Nothing is kept, nothing
+comes from the heap, and any number of threads can look words up at once:
+
+```
+var al = arena_allocator(65536);
+var slot[8];
+reset_via(al);
+if (shbdk_static_lookup_entry_a(al, "hello", &slot) != 0) { return 1; }   # al has no room: shbdk_err_out_of_memory()
+var e = load64(&slot);                           # the entry, or 0 when there is no such word
+var known = shbdk_static_has("hello");           # 1 or 0, and no memory at all
+```
+
+The entry is one block of about 200 bytes, yours until `al` is reset. The two caches of the calls above live on the global heap, also
 when the caller has an allocation scope open (`alloc_push`), so closing the scope and resetting
 its arena leaves them whole. After `alloc_reset()`, which empties the global heap, call
 `shbdk_static_reset()` before the next static lookup.

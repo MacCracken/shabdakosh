@@ -1,6 +1,6 @@
 # shabdakosh
 
-[![version](https://img.shields.io/badge/version-3.4.0-blue.svg)](VERSION)
+[![version](https://img.shields.io/badge/version-3.5.0-blue.svg)](VERSION)
 [![license](https://img.shields.io/badge/license-GPL--3.0--only-green.svg)](LICENSE)
 [![language](https://img.shields.io/badge/language-CYRIUS-orange.svg)](cyrius.cyml)
 

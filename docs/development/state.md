@@ -5,6 +5,13 @@
 
 ## Version
 
+**3.5.0** (2026-12-30) — `shbdk_static_lookup_entry_a` decodes a word's entry into the caller's Allocator, and
+`shbdk_static_has` asks whether it is there. Nothing is loaded or kept, so threads can use them at once.
+- An entry is one block. `shbdk_dict_english()` takes 8.6 MB (16.7 MB) and about two thirds of the time.
+- A refused allocation there ends the process with a line on stderr. It crashed.
+- `tests/static_alloc.tcyr` holds the entries to `data/cmudict-5k.txt`, read by the CMUdict reader.
+
+Suite **1,843 assertions / 31 suites**.
 **3.4.0** (2026-12-30) — 22,985 words, 10,617 before. `programs/pick_words.cyr` chose them by use, and
 `data/word-choices.txt` holds what was decided by hand ([the guide](../guides/growing-the-word-list.md)).
 - 96.0 % of running words in texts not used for the choice (78.5 % before); shabda 3.3.0 says 1.3 % of them with a

@@ -80,7 +80,7 @@ fn _shbdk_static_probe(word, n): i64 {
 
 # The slot holding `word` (a cstr, A-Z folded), or -1 when the word is absent. The
 # key in the probed slot must equal the folded word byte for byte and end ('|')
-# where the word ends.
+# where the word ends. Allocates nothing.
 fn _shbdk_static_slot(word): i64 {
     if (word == 0) { return 0 - 1; }
     if (_SHBDK_PHF_LEN == 0) { return 0 - 1; }
@@ -97,9 +97,19 @@ fn _shbdk_static_slot(word): i64 {
         c = load8(word + n);
     }
     if (wide == 1) {
-        word = shbdk_lower_n(word, n);
-        n = strlen(word);
+        # On the stack (3.5.0; it was a copy on the heap). A word too long for that is no
+        # key: 255 bytes lowercase to 85 at least, and the longest key has 18
+        # (tests/static_dict.tcyr holds that).
+        var low[512];
+        if (_shbdk_lower_room(n) > 512) { return 0 - 1; }
+        n = _shbdk_lower_into(&low, word, n);
+        return _shbdk_static_slot_of(&low, n);
     }
+    return _shbdk_static_slot_of(word, n);
+}
+
+# The slot whose key is the n bytes at `word`, A-Z folded, or -1.
+fn _shbdk_static_slot_of(word, n): i64 {
     var slot = _shbdk_static_probe(word, n);
     var loc = _shbdk_static_loc(slot);
     var key = _shbdk_cmudict_piece(loc >> SHBDK_PHF_OFF_BITS) + (loc & ((1 << SHBDK_PHF_OFF_BITS) - 1));
@@ -129,8 +139,8 @@ fn _shbdk_static_key_is(key, word, n): i64 {
     return 1;
 }
 
-# Decode the entry in `slot` from its packed piece (uncached).
-fn _shbdk_static_decode(slot): i64 {
+# Decode the entry in `slot` from its packed piece into Allocator `a`. 0 when it refuses.
+fn _shbdk_static_decode_a(a, slot): i64 {
     var loc = _shbdk_static_loc(slot);
     var piece = _shbdk_cmudict_piece(loc >> SHBDK_PHF_OFF_BITS);
     var s = loc & ((1 << SHBDK_PHF_OFF_BITS) - 1);
@@ -138,7 +148,32 @@ fn _shbdk_static_decode(slot): i64 {
     while (load8(piece + wsep) != 124) { wsep = wsep + 1; }   # '|' ends the word
     var e = wsep;
     while (load8(piece + e) != 59) { e = e + 1; }             # ';' ends the entry
-    return _shbdk_cmudict_decode_entry(piece, wsep, e);
+    return _shbdk_cmudict_decode_entry_a(a, 0, piece, wsep, e);
+}
+
+# 1 if the static dictionary has `word`, else 0. Allocates nothing, and writes nothing that
+# another thread could read (3.5.0).
+#must_use
+fn shbdk_static_has(word): i64 {
+    if (_shbdk_static_slot(word) < 0) { return 0; }
+    return 1;
+}
+
+# Look `word` up and decode its entry into Allocator `a` (3.5.0). Writes the entry to
+# *out_entry, or 0 when the dictionary has no such word, and returns 0. When `a` refuses,
+# returns shbdk_err_out_of_memory() and leaves *out_entry as it was.
+#
+# The entry is the caller's: one block from `a`, about 200 bytes, gone when `a` is reset, and
+# made anew by the next call. Nothing is kept, so threads can look words up at once, each into
+# its own Allocator. shbdk_static_lookup_entry keeps what it decodes, and is for one thread.
+#must_use
+fn shbdk_static_lookup_entry_a(a, word, out_entry): i64 {
+    var slot = _shbdk_static_slot(word);
+    if (slot < 0) { store64(out_entry, 0); return 0; }
+    var ent = _shbdk_static_decode_a(a, slot);
+    if (ent == 0) { return shbdk_err_out_of_memory(); }
+    store64(out_entry, ent);
+    return 0;
 }
 
 # Look up a word's full static entry, or 0 (None). (Rust static_dict::lookup_entry)
@@ -159,7 +194,7 @@ fn shbdk_static_lookup_entry(word): i64 {
         if (cache != 0) { memset(cache, 0, _SHBDK_PHF_LEN * 8); }
         _SHBDK_STATIC_CACHE = cache;
     }
-    e = _shbdk_static_decode(slot);
+    e = _shbdk_got(_shbdk_static_decode_a(default_alloc(), slot));
     if (_SHBDK_STATIC_CACHE != 0 && kept >= 0) { store64(_SHBDK_STATIC_CACHE + slot * 8, e); }
     if (kept == 1) { alloc_pop(); }
     return e;

@@ -26,7 +26,7 @@ pull its bundle module:
 ```toml
 [deps.shabdakosh]
 git = "https://github.com/MacCracken/shabdakosh.git"   # or a local checkout: path = "../shabdakosh"
-tag = "3.4.0"
+tag = "3.5.0"
 modules = ["dist/shabdakosh.cyr"]
 ```
 
@@ -208,7 +208,7 @@ functions use `0 == ok`.
 Alongside the bundle, shabdakosh ships `dist/shabdakosh.deps` — a small
 auto-generated sidecar (written by `cyrius distlib`, consumed by `cyrius deps`)
 that lists the **stdlib folds** the bundle needs beyond what its other dependencies
-bring. For shabdakosh 3.4.0 that is one:
+bring. For shabdakosh 3.5.0 that is one:
 
 ```
 unicode

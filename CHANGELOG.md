@@ -1,5 +1,46 @@
 # Changelog
 
+## [3.5.0] — 2026-12-30
+
+**Look a word up without loading the dictionary, into memory of your own.** A program that speaks English through shabda took
+20.0 MB, most of it for 22,985 loaded words. With shabda 3.6.0, which uses this, it takes 5.7 MB and starts 30 ms sooner.
+
+- Two functions and one error are added. No signature changes, and no word reads differently: the whole dictionary written
+  as JSON is the same to the byte.
+- **1,843 assertions / 31 suites** (1,787 / 30).
+
+### Added
+
+- **`shbdk_static_lookup_entry_a(a, word, out_entry)`** decodes the entry of one word from the packed data into Allocator `a`. It
+  is one block of about 200 bytes, it is the caller's, and nothing is kept. So threads can look words up at once, which
+  `shbdk_static_lookup_entry` does not allow, because it keeps what it decodes. When `a` refuses, it returns
+  `shbdk_err_out_of_memory()`. A word that is not there takes no memory, and is no error.
+- **`shbdk_static_has(word)`** says whether a word is there, without any memory.
+- **`shbdk_err_out_of_memory()`.**
+
+### Changed
+
+- **`shbdk_dict_english()` takes 8.6 MB, from 16.7, and about two thirds of the time.** The entry of a word is one block, with
+  its key, where it was ten or more, each with room for 16 phonemes. Its vecs can still be pushed to.
+- **A dictionary whose memory is refused ends the process** with a line on stderr and status 1, as the stdlib's containers do.
+  It crashed: `shbdk_dict_english`, `shbdk_dict_new`, `shbdk_dict_from_entries` and the constructors of entries and
+  pronunciations wrote to address 0.
+- A static lookup of a word with accents takes no memory from the heap any more.
+
+### Performance
+
+Five runs of 3.4.0 and 3.5.0 in turn, on a busy machine: compare the columns, not the machine.
+
+| | 3.4.0 | 3.5.0 |
+|---|---:|---:|
+| building the dictionary | 17.8 ms | 12.0 ms |
+| its memory | 16.7 MB | 8.6 MB |
+| dictionary lookup, hit | 89 ns | 82 ns |
+| static lookup, hit | 87 ns | 83 ns |
+| binary serialize | 19.2 ms | 12.9 ms |
+
+On the same busy machine, "together" is looked up into an arena in 610 ns, and `shbdk_static_has` answers in 215 ns.
+
 ## [3.4.0] — 2026-12-30
 
 **More than twice as many words.** The built-in dictionary has 22,985 words, 10,617 before. "heard", "himself", "eyes"
