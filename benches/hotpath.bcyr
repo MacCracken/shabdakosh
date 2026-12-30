@@ -29,7 +29,7 @@ include "src/dictionary/_static_phf_data.cyr"
 include "src/dictionary/static_dict.cyr"
 
 # Fixtures (built in main).
-var _dict = 0;   # the english dictionary (~10.6k entries)
+var _dict = 0;   # the english dictionary (~23k entries)
 var _blob = 0;   # a binary-serialized english dict (Str)
 
 # --- benched hot paths (0-arg wrappers over global fixtures) ---
@@ -98,7 +98,7 @@ fn main() {
     _dict = shbdk_dict_english();
     _blob = shbdk_to_binary(_dict);
 
-    # construction (each call rebuilds the full ~10.6k-entry dict — allocates)
+    # construction (each call rebuilds the full ~23k-entry dict — allocates)
     bench("dict english construction", &b_dict_construct, 10);
 
     # lookup (lowercase fast-path: no per-call allocation -> batch-timed)
@@ -119,7 +119,7 @@ fn main() {
     bench("binary serialize", &b_binary_serialize, 20);
     bench("binary deserialize", &b_binary_deserialize, 20);
 
-    # sorted text export over all 10.6k keys (sort + emit)
+    # sorted text export over all 23k keys (sort + emit)
     bench("to_cmudict", &b_to_cmudict, 10);
     bench("to_ipa", &b_to_ipa, 10);
     bench("to_json", &b_to_json, 10);

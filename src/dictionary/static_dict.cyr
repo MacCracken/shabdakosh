@@ -17,7 +17,7 @@
 #   - the first hit on a word decodes that one entry and caches it by slot, so the
 #     same word returns the same entry pointer every time after, as Rust's
 #     &'static StaticEntry does, and allocates nothing more. The slot cache
-#     (8 bytes a slot, 85 KB) is allocated by the first hit.
+#     (8 bytes a slot, 184 KB) is allocated by the first hit.
 #
 # Everything kept from one call to the next (the cache, the decoded entries and
 # shbdk_static_dict()'s handle) is on the global heap, whatever allocation scope the

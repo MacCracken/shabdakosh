@@ -279,7 +279,7 @@ while (msz < 40) {
     msz = msz + 1;
 }
 var ekeys = map_keys(shbdk_dict_entries(shbdk_dict_english()));
-assert_eq(_matches_generic(ekeys), 1, "matches on the 10,617 English keys");
+assert_eq(_matches_generic(ekeys), 1, "matches on the 22,985 English keys");
 assert_eq(_matches_generic(_reversed(ekeys)), 1, "matches on them reversed");
 
 # ================================================================

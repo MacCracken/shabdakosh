@@ -1,5 +1,47 @@
 # Changelog
 
+## [3.4.0] — 2026-12-30
+
+**More than twice as many words.** The built-in dictionary has 22,985 words, 10,617 before. "heard", "himself", "eyes"
+and "nothing" were missing, and shabda had to guess them. On 31 texts that had no part in the choice, the dictionary now
+has 96.0 % of the running words (78.5 % before), and shabda 3.3.0 says 1.3 % of them with a wrong sound (7.9 % before).
+
+⚠ **Nothing a consumer calls has changed, but every program grows by about 0.43 MB,** and the bundle from 714 KB to
+1.15 MB. No earlier word reads differently.
+
+**1,787 assertions / 30 suites** (1,758 / 29 in 3.3.0).
+
+### Added
+
+- **12,368 words.** 11,999 are the most used of the missing ones, counted in 52 public-domain texts by 43 authors: older
+  novels, stories of the 1950s, presidents' addresses up to 2008, popular science, cookbooks, NIST's guidelines for
+  signing in. 369 were put in by hand, because such texts are too old or too bookish for them: "smartphone",
+  "restart", "kilobytes", "twelfth", "pasta".
+  - The pronunciations are the CMU dictionary's. Where it lists several, the one that begins like our own base word is
+    taken ("caused" like "cause"), or the more common reading ("their lives").
+  - 75 are ours, in `data/word-choices.txt`: words the CMU dictionary lacks ("podcasts", "authenticator") and slips in it
+    ("tramps" ended in z, "synapse" had no n, "falling" had another vowel than "fall").
+  - 4,706 different words that shabda said wrong in those 31 texts are right now, and none went wrong.
+- **`programs/pick_words.cyr`,** which counts texts, prints the words to add next, and measures how much of a text the
+  dictionary has. [The guide](docs/guides/growing-the-word-list.md) has the texts and the procedure.
+- **`tests/word_list.tcyr`:** the most used words, days, months, numbers, ordinals and units are there, and words are said
+  like the ones they come from.
+
+### Performance
+
+Three runs of each in turn, on a quiet Ryzen 7 5800H. A lookup takes the same time. What goes through the whole dictionary
+takes 2.2 to 2.5 times as long, for 2.2 times the words.
+
+| | 3.3.0 | 3.4.0 |
+|---|---:|---:|
+| dictionary lookup, hit | 77 ns | 76 ns |
+| static lookup, hit | 72 ns | 73 ns |
+| first static lookup | 23.0 µs | 35.3 µs |
+| building the dictionary | 5.75 ms | 14.08 ms |
+| `to_json` | 23.5 ms | 54.1 ms |
+
+The static dictionary's cache, which the first hit allocates, takes 184 KB (85 KB before).
+
 ## [3.3.0] — 2026-12-24
 
 **The CMU dictionary's notice, whole scripts, and cyrius 6.7.24.** The word list now carries the notice

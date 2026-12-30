@@ -5,6 +5,15 @@
 
 ## Version
 
+**3.4.0** (2026-12-30) — 22,985 words, 10,617 before. `programs/pick_words.cyr` chose them by use, and
+`data/word-choices.txt` holds what was decided by hand ([the guide](../guides/growing-the-word-list.md)).
+- 96.0 % of running words in texts not used for the choice (78.5 % before); shabda 3.3.0 says 1.3 % of them with a
+  wrong sound (7.9 % before).
+- No API change and no earlier word reads differently. The bundle is 1.15 MB (714 KB), a program grows by 0.43 MB.
+- shabda, vansh, hoosh and dhvani pass their speech suites on it.
+- The word data fills 29 of 31 pieces: about 1,500 more words fit before it needs a denser packing.
+
+Suite **1,787 assertions / 30 suites**.
 **3.3.0** (2026-12-24) — cyrius 6.7.24, svara 3.15.0, varna 2.7.0, and what they made possible.
 - English `validate()` flags nothing (3,113 of 10,617 through 3.2.0): varna's inventory gained the
   NURSE vowel and three diphthongs, and membership takes `ɜ` for `ɝ`.

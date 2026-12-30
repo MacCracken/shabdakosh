@@ -28,7 +28,7 @@ fn say(s: cstring): i64 { return println(s); }
 fn main(): i64 {
     alloc_init();                       # MUST run before any heap use
 
-    var dict = shbdk_dict_english();    # 10,617 entries from the generated data
+    var dict = shbdk_dict_english();    # 22,985 entries from the generated data
 
     # lookup() returns the PRIMARY pronunciation as a vec of svara phoneme
     # ordinals, or 0 when the word is absent. That vec IS the interchange format

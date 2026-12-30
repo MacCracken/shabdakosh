@@ -83,7 +83,7 @@ cyrius test tests                              # run all .tcyr
 
 ## Data File
 
-`data/cmudict-5k.txt` (302 KB, 10,728 lines) is the base-dictionary source of truth. Format:
+`data/cmudict-5k.txt` is the base-dictionary source of truth. Format:
 
 - `WORD  PH1 PH2` — entry (two-space separator)
 - `WORD(n)  …` — variant pronunciation (folded under the lowercased base word)
@@ -94,12 +94,15 @@ cyrius test tests                              # run all .tcyr
 `src/dictionary/_cmudict_data.cyr` (packed-string pieces; the Cyrius replacement for the Rust
 `build.rs`) and `src/dictionary/_static_phf_data.cyr` (the static dictionary's perfect hash, which
 points into those pieces; scheme in `src/dictionary/phf.cyr`). One module — `cyrius distlib`'s per-module read cap is 1 MB since toolchain 6.4.10,
-so the ~326 KB data no longer needs sharding. It `include`s `src/arpabet.cyr` and reuses that
+so the data (~694 KB) needs no sharding. It `include`s `src/arpabet.cyr` and reuses that
 mapping — one source of truth (no Rust-style table duplication). `src/dictionary/cmudict.cyr`
 loads the pieces into a `lib/hashmap` at runtime. The generator reads the data by the runtime
 reader's rules (`shbdk_parse_cmudict`), and a bad line stops it with its line number, as `build.rs`
 panicked. **Regenerate after editing the data:**
 `cyrius build programs/gen_cmudict.cyr build/gen_cmudict && ./build/gen_cmudict`.
+
+`programs/pick_words.cyr` says which words to add next, from texts, and `data/word-choices.txt` holds the
+decisions it cannot make: [growing the word list](docs/guides/growing-the-word-list.md).
 
 The words come from the CMU Pronouncing Dictionary, whose licence asks every copy to keep its notice.
 `LICENSE-CMUDICT` is that text, unchanged. The data's header repeats it, the generator writes it at the

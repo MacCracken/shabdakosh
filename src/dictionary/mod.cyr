@@ -60,7 +60,7 @@ fn _shbdk_str_lt(a, b): i64 {
 #
 # 3.0.4: the sorts here, in validate.cyr and in detect.cyr were all O(n^2)
 # insertion sorts. That is fine for a handful of pronunciation variants but the
-# EXPORT paths sort every dictionary key — 10,617 for the built-in English dict,
+# EXPORT paths sort every dictionary key — 22,985 for the built-in English dict,
 # i.e. ~56M byte-wise Str compares, ~870 ms per to_cmudict / to_ipa / to_pls /
 # diff / prefix_search call. One shared merge sort fixes all three call sites.
 # (entry.cyr's _shbdk_sort_by_frequency stays an insertion sort: it runs over
@@ -298,7 +298,7 @@ fn shbdk_dict_new(): i64 {
     return d;
 }
 
-# The built-in English dictionary (10,617 entries from the generated data).
+# The built-in English dictionary (22,985 entries from the generated data).
 #must_use
 fn shbdk_dict_english(): i64 {
     var d = alloc(24);

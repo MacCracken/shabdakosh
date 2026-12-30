@@ -74,7 +74,7 @@ shabdakosh/
 │       └── validate.cyr            — inventory + phonotactics validation vs varna
 │   └── wasm.cyr                    — WasmDict: 12 thin JSON-boundary wrappers over the dict
 │
-├── data/cmudict-5k.txt            — base-dictionary source of truth (302 KB, 10,728 lines)
+├── data/cmudict-5k.txt            — base-dictionary source of truth (639 KB)
 ├── LICENSE-CMUDICT                 — the CMU dictionary's notice; the generator writes it into its output
 ├── programs/gen_cmudict.cyr        — codegen: data → _cmudict_data.cyr (the build.rs port)
 ├── benches/hotpath.bcyr           — cyrius bench (criterion replacement)
@@ -100,7 +100,7 @@ word ("hello")
   └─→ shbdk_dict_lookup(d, word)            (overlay → base; capitals fold in a stack buffer)
         │
         ├─ user overlay  (lib/hashmap)       ← application overrides, checked first
-        └─ base dict     (lib/hashmap)        ← 10,617 generated entries
+        └─ base dict     (lib/hashmap)        ← 22,985 generated entries
               │
               └─→ ShbdkDictEntry
                     └─→ Pronunciation[]        (freq-desc, NaN-safe insertion sort)
@@ -142,7 +142,7 @@ cyrius-unicode precedent). Runtime `.txt`/`.cyml` parse was rejected (256 KB /
 256-entry parser caps, no asset-path story — see `state.md`).
 
 ```
-data/cmudict-5k.txt          10,728 lines: "WORD  PH1 PH2", "WORD(n)  …" variants,
+data/cmudict-5k.txt          23,101 lines: "WORD  PH1 PH2", "WORD(n)  …" variants,
   │                          ";;; @freq=" / ";;; @region=" annotations
   │
 programs/gen_cmudict.cyr     includes src/arpabet.cyr and REUSES its mapping —
@@ -153,7 +153,7 @@ programs/gen_cmudict.cyr     includes src/arpabet.cyr and REUSES its mapping —
         │
         └─→ src/dictionary/cmudict.cyr
               ├─ shbdk_cmudict_load(map)   → parses the pieces into a lib/hashmap (returns count)
-              └─ shbdk_cmudict_english()   → the loaded 10,617-word base map
+              └─ shbdk_cmudict_english()   → the loaded 22,985-word base map
                     │
                     └─→ shbdk_dict_english()   (the L3 keystone reads this)
 ```
@@ -200,7 +200,7 @@ svara code is DCE-eligible (`CYRIUS_DCE=1`).
 into a single shipped artifact:
 
 ```
-dist/shabdakosh.cyr    ~714 KB — the whole library in one file
+dist/shabdakosh.cyr    ~1.15 MB — the whole library in one file
 dist/shabdakosh.deps   sidecar listing the stdlib fold this bundle asks for (unicode)
 ```
 
@@ -209,7 +209,7 @@ distlib's per-module read cap to 1 MB, retiring the earlier sharding). The auto-
 only what a compile of the bundle found missing beside its dependencies; consumers therefore
 declare `shabdakosh + svara + varna` deps plus the stdlib folds explicitly. A
 consumer-side smoke (svara chain + varna + `dist/shabdakosh.cyr`) links and runs:
-`shbdk_dict_english()` loads all 10,617 entries, detect → `Latn`, wasm lookup →
+`shbdk_dict_english()` loads all 22,985 entries, detect → `Latn`, wasm lookup →
 JSON IPA.
 
 ## Design Principles (CYRIUS port invariants)

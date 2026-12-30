@@ -1,0 +1,97 @@
+# tests/word_list.tcyr: the words the built-in dictionary was given at 3.4.0, and that what
+# it had before still reads the same. programs/pick_words.cyr chose them;
+# docs/guides/growing-the-word-list.md says how.
+
+include "lib/hisab.cyr"
+include "lib/goonj.cyr"
+include "lib/naad.cyr"
+include "lib/svara.cyr"
+include "src/error.cyr"
+include "src/dictionary/entry.cyr"
+include "src/dictionary/_cmudict_data.cyr"
+include "src/dictionary/cmudict.cyr"
+include "src/dictionary/mod.cyr"
+include "src/dictionary/phf.cyr"
+include "src/dictionary/_static_phf_data.cyr"
+include "src/dictionary/static_dict.cyr"
+
+alloc_init();
+
+# 1 when every word of `words` (cstr, one space between) is in the dictionary; else says which
+# one is not.
+fn all_there(words: cstring): i64 {
+    var buf[64];
+    var at = 0;
+    var n = 0;
+    while (1 == 1) {
+        var c = load8(words + at);
+        if (c == 32 || c == 0) {
+            store8(&buf + n, 0);
+            if (shbdk_static_lookup(&buf) == 0) { print("missing: ", 9); print(&buf, n); print("\n", 1); return 0; }
+            n = 0;
+            if (c == 0) { return 1; }
+        } else {
+            store8(&buf + n, c);
+            n = n + 1;
+        }
+        at = at + 1;
+    }
+    return 0;
+}
+
+# The i-th phoneme of a word, from the end when i is negative.
+fn phoneme_at(word: cstring, i): i64 {
+    var p = shbdk_static_lookup(word);
+    if (p == 0) { return (0 - 1); }
+    if (i < 0) { i = vec_len(p) + i; }
+    return vec_get(p, i);
+}
+
+test_group("what the first list lacked");
+assert_eq(all_there("heard hears himself herself nothing eyes better together years didn't it's"), 1, "the most used words");
+assert_eq(all_there("monday tuesday wednesday thursday friday saturday sunday"), 1, "the days");
+assert_eq(all_there("january february march april may june july august september october november december"), 1,
+  "the months");
+assert_eq(all_there("zero one two three four five six seven eight nine ten eleven twelve"), 1, "the numbers");
+assert_eq(all_there("thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty"), 1,
+  "the numbers after twelve");
+assert_eq(all_there("fifty sixty seventy eighty ninety hundred thousand million billion trillion"), 1, "and the large ones");
+assert_eq(all_there("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth"), 1,
+  "the ordinals");
+assert_eq(all_there("thirteenth twentieth thirtieth fortieth fiftieth"), 1, "the longer ordinals");
+assert_eq(all_there("kilometer kilometers centimeters kilogram liters celsius kilobytes megabytes gigabytes"), 1,
+  "the units");
+assert_eq(all_there("euro euros cetera sgt eighties nineties"), 1, "what shabda writes out");
+
+test_group("words that public-domain books are too old for");
+assert_eq(all_there("smartphone laptop website password username login wifi linux app apps"), 1, "computers");
+assert_eq(all_there("restart shutdown updated download downloads screenshot settings folders"), 1, "what one does with them");
+assert_eq(all_there("bike pasta sunglasses wow teaspoons tablespoons toothbrush"), 1, "at home");
+assert_eq(all_there("authenticator logins podcasts gpu json covid"), 1, "words the CMU dictionary lacks");
+
+test_group("said like the word they come from");
+assert_eq(phoneme_at("falling", 1), phoneme_at("fall", 1), "falling as fall");
+assert_eq(phoneme_at("fallen", 1), phoneme_at("fall", 1), "fallen as fall");
+assert_eq(phoneme_at("caused", 1), phoneme_at("cause", 1), "caused as cause");
+assert_eq(phoneme_at("wanted", 1), phoneme_at("want", 1), "wanted as want");
+assert_eq(phoneme_at("dogs", 1), phoneme_at("dog", 1), "dogs as dog");
+assert_eq(phoneme_at("frogs", 2), phoneme_at("frog", 2), "frogs as frog");
+
+test_group("slips of the CMU dictionary, set right");
+assert_eq(phoneme_at("houses", 2), SVARA_PH_FRIC_Z, "houses has a z in the middle");
+assert_eq(phoneme_at("tramps", 0 - 1), SVARA_PH_FRIC_S, "tramps ends in s");
+assert_eq(phoneme_at("synapse", 2), SVARA_PH_NASAL_N, "synapse has its n");
+assert_eq(phoneme_at("growling", 2), phoneme_at("cloud", 2), "growling as in cloud");
+assert_eq(phoneme_at("bot", 1), phoneme_at("lot", 1), "bot as in lot");
+
+test_group("the more common of two readings");
+assert_eq(phoneme_at("lives", 1), phoneme_at("time", 1), "their lives");
+assert_eq(phoneme_at("tears", 1), phoneme_at("clear", 2), "in tears");
+assert_eq(phoneme_at("uses", 2), SVARA_PH_FRIC_Z, "it uses");
+
+test_group("size");
+assert_eq(shbdk_static_len(), 22985, "10,617 words and 12,368 more");
+
+var failed = assert_summary();
+if (failed > 255) { failed = 255; }
+syscall(SYS_EXIT, failed);

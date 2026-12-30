@@ -90,11 +90,11 @@ assert_eq(vec_get(other, 0), SVARA_PH_PLOSIVE_K, "and another word is found thro
 test_group("shbdk_static_dict() outlives the scope");
 assert_eq(alloc_push(_ar), 0, "scope open");
 var sd_in = shbdk_static_dict();
-assert_eq(shbdk_dict_len(sd_in), 10617, "built");
+assert_eq(shbdk_dict_len(sd_in), 22985, "built");
 assert_eq(alloc_scope_used(), 0, "nothing of it in the scope");
 assert_eq(_close(), 1, "scope closed, its memory overwritten");
 assert_eq(shbdk_static_dict(), sd_in, "the same handle");
-assert_eq(shbdk_dict_len(sd_in), 10617, "with all its words");
+assert_eq(shbdk_dict_len(sd_in), 22985, "with all its words");
 assert_eq(vec_get(shbdk_dict_lookup(sd_in, "cat"), 0), SVARA_PH_PLOSIVE_K, "and cat among them");
 
 # ================================================================
@@ -211,7 +211,7 @@ var depth = 0;
 while (alloc_push(_ar) == 0) { depth = depth + 1; }
 assert_eq(depth, 16, "16 scopes open, the 17th refused");
 assert_eq(vec_get(shbdk_static_lookup("dog"), 0), SVARA_PH_PLOSIVE_D, "dog found");
-assert_eq(shbdk_dict_len(shbdk_static_dict()), 10617, "the dictionary is built");
+assert_eq(shbdk_dict_len(shbdk_static_dict()), 22985, "the dictionary is built");
 assert_eq(_SHBDK_STATIC_CACHE, 0, "no cache kept");
 assert_eq(_SHBDK_STATIC_DICT, 0, "no handle kept");
 while (depth > 1) { alloc_pop(); depth = depth - 1; }

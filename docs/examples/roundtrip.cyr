@@ -65,7 +65,7 @@ fn main(): i64 {
     alloc_init();
 
     # ---- 1. build -------------------------------------------------------
-    # Three ways in: english() (the generated 10.6k base dict), english_minimal()
+    # Three ways in: english() (the generated 23k base dict), english_minimal()
     # (~29 function words, for tests and memory-tight builds), or new() + insert.
     head("build");
     var dict = shbdk_dict_new();

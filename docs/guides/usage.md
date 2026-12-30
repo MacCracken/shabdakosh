@@ -52,7 +52,7 @@ Three constructors cover the common cases:
 
 ```
 var d1 = shbdk_dict_new();                # empty, no language tag
-var d2 = shbdk_dict_english();            # the full built-in dict (10,617 entries), tagged "en"
+var d2 = shbdk_dict_english();            # the full built-in dict (22,985 entries), tagged "en"
 var d3 = shbdk_dict_english_minimal();    # ~29 common function words, tagged "en"
 ```
 
@@ -597,13 +597,13 @@ var empty   = shbdk_dict_diff_is_empty(dd);    # 1 if identical
 
 The built-in English dictionary behind a compile-time perfect hash, the port of the Rust
 `phf` static. Nothing is loaded: the first lookup in a process costs ~35 µs rather than
-the ~8 ms `shbdk_dict_english()` takes to build a dictionary, and a lookup is ~124 ns.
+the ~14 ms `shbdk_dict_english()` takes to build a dictionary, and a lookup is ~124 ns.
 A miss, a repeated hit and a capitalised word (`"Hello"`) allocate nothing:
 
 ```
 var e   = shbdk_static_lookup_entry("hello");   # entry handle, or 0
 var ph  = shbdk_static_lookup("Hello");         # phoneme vec, or 0 (case-insensitive)
-var n   = shbdk_static_len();                    # 10617, a generated constant
+var n   = shbdk_static_len();                    # 22985, a generated constant
 ```
 
 The entry a hit returns is the static dictionary's own and the same pointer every time,

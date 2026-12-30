@@ -9,6 +9,33 @@ Run with:
 cyrius bench            # auto-discovers benches/
 ```
 
+## 3.4.0 against 3.3.0
+
+2026-12-30, x86_64 Linux, Ryzen 7 5800H, cyrius 6.7.24, a quiet machine (a load of 1.4). Three runs of each in turn, and the
+lowest of the three. 3.4.0 has 22,985 words and 3.3.0 has 10,617, so a row that goes through all of them is 2.2 times the work.
+
+| Benchmark | 3.3.0 | 3.4.0 | Ratio |
+|---|---:|---:|---:|
+| static first lookup | 23.0 µs | 35.3 µs | 1.54 |
+| dict english construction | 5.75 ms | 14.08 ms | 2.45 |
+| **dict lookup hit** | 77 ns | **76 ns** | 0.99 |
+| dict lookup miss | 81 ns | 82 ns | 1.01 |
+| dict lookup hit, capitals | 89 ns | 89 ns | 1.00 |
+| **static lookup hit** | 72 ns | **73 ns** | 1.01 |
+| static lookup miss | 74 ns | 79 ns | 1.07 |
+| static lookup hit, capitals | 73 ns | 74 ns | 1.01 |
+| trie construction | 4.56 ms | 11.32 ms | 2.48 |
+| trie prefix search `'pre'` | 4.43 ms | 11.19 ms | 2.52 |
+| trie search, prebuilt (`comp`, `th`, `psych`) | 23.2 µs | 58.8 µs | 2.54 |
+| binary serialize | 5.26 ms | 12.28 ms | 2.33 |
+| binary deserialize | 4.99 ms | 12.15 ms | 2.43 |
+| to_cmudict | 9.66 ms | 21.46 ms | 2.22 |
+| to_ipa | 8.52 ms | 18.77 ms | 2.20 |
+| to_json | 23.45 ms | 54.12 ms | 2.31 |
+
+**Size:** the bundle is 1,146,763 bytes (713,568), the word data 694,261 (325,592) and the hash table 122,538 (58,012). A program
+that uses it grows by about 432 KB (shabda, vansh, hoosh and dhvani alike).
+
 ## 3.3.0 against 3.2.0
 
 2026-12-25, x86_64 Linux: 3.3.0 on cyrius 6.7.24 and 3.2.0 on cyrius 6.7.18, ten runs of each in turn.

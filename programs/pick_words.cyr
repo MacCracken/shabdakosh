@@ -1,0 +1,706 @@
+# programs/pick_words.cyr: which words the built-in dictionary should have next.
+#
+# Counts the words of public-domain texts and prints the most used ones that
+# data/cmudict-5k.txt lacks, with their pronunciation from the CMU dictionary, in the
+# format of that file. Or it says how much of a text the dictionary covers.
+#
+#   cyrius build programs/pick_words.cyr build/pick_words
+#   ./build/pick_words pick cmudict.dict 12000 book1.txt book2.txt ... > new.txt
+#   ./build/pick_words coverage book3.txt ...
+#
+# Run it from the project root. cmudict.dict is the CMU dictionary's own file
+# (github.com/cmusphinx/cmudict). docs/guides/growing-the-word-list.md has the texts and
+# the whole procedure.
+#
+# HOW IT CHOOSES
+#   - A text's author is its line "Author: ..." (Project Gutenberg writes one), and texts
+#     by one author count as one. A word's score is the sum over the authors of the square
+#     root of how often it occurs in a million of their words, so that no single book
+#     decides. It needs two authors, and a name three.
+#   - A name is a word written with a capital in more than 7 of 10 places inside a sentence.
+#   - Where the CMU dictionary has several pronunciations and we have the base word ("cause"
+#     for "caused"), the one that begins most like ours wins. Else the first.
+#   - data/word-choices.txt comes before all of these.
+#
+# Everything is counted in integers, so the same texts give the same list anywhere.
+
+include "src/error.cyr"
+
+var PW_CAP = 524288;          # different words at most (texts and CMU dictionary together)
+var PW_HASH = 2097152;        # slots of the word table, a power of two
+var PW_NONE = 0 - 1;
+
+# The word table: the bytes of word i, and the slot -> i index
+var _pw_n = 0;
+var _pw_ptr = 0;
+var _pw_len = 0;
+var _pw_slot = 0;
+# Per word
+var _pw_count = 0;            # in the texts of the author at hand (or in all, for coverage)
+var _pw_mid = 0;              # inside a sentence
+var _pw_cap = 0;              # of those, with a capital
+var _pw_score = 0;
+var _pw_authors = 0;
+var _pw_ours = 0;             # our first pronunciation (cstr), 0 when we lack the word
+var _pw_cmu = 0;              # vec of the CMU dictionary's (cstr), or 0
+var _pw_out = 0;              # 1: left out by hand
+var _pw_in = 0;               # 1: put in by hand
+var _pw_variant = 0;          # chosen by hand, from 1
+var _pw_own = 0;              # our own pronunciation (cstr)
+
+fn _pw_zeroed(bytes): i64 {
+    var p = alloc(bytes);
+    if (p == 0) { println("pick_words: out of memory"); syscall(SYS_EXIT, 1); }
+    var i = 0;
+    while (i < bytes) { store64(p + i, 0); i = i + 8; }
+    return p;
+}
+
+fn _pw_get(a, i): i64 { return load64(a + i * 8); }
+fn _pw_set(a, i, v): i64 { store64(a + i * 8, v); return 0; }
+
+fn _pw_die(what: cstring, which: cstring): i64 {
+    var sb = str_builder_new();
+    str_builder_add_cstr(sb, "pick_words: ");
+    str_builder_add_cstr(sb, what);
+    str_builder_add_cstr(sb, which);
+    str_builder_add_cstr(sb, "\n");
+    var s = str_builder_build(sb);
+    sys_write(2, str_data(s), str_len(s));
+    syscall(SYS_EXIT, 1);
+    return 1;
+}
+
+# The word at [p, p + n), which is lower case already: its number, made on first sight.
+fn _pw_word(p, n): i64 {
+    var h = 0xCBF29CE484222325;
+    var i = 0;
+    while (i < n) { h = (h ^ load8(p + i)) * 0x100000001B3; i = i + 1; }
+    h = h ^ (h >> 32);
+    var s = h & (PW_HASH - 1);
+    var w = 0;
+    while (1 == 1) {
+        w = _pw_get(_pw_slot, s);
+        if (w == 0) { break; }
+        if (_pw_get(_pw_len, w - 1) == n) {
+            if (memeq(_pw_get(_pw_ptr, w - 1), p, n) == 1) { return w - 1; }
+        }
+        s = (s + 1) & (PW_HASH - 1);
+    }
+    if (_pw_n >= PW_CAP) { _pw_die("more different words than PW_CAP", ""); }
+    var c = alloc(n + 1);
+    memcpy(c, p, n);
+    store8(c + n, 0);
+    _pw_set(_pw_ptr, _pw_n, c);
+    _pw_set(_pw_len, _pw_n, n);
+    _pw_n = _pw_n + 1;
+    _pw_set(_pw_slot, s, _pw_n);
+    return _pw_n - 1;
+}
+
+# The number of a word that may be unknown, or PW_NONE. Makes no entry.
+fn _pw_find(p, n): i64 {
+    var h = 0xCBF29CE484222325;
+    var i = 0;
+    while (i < n) { h = (h ^ load8(p + i)) * 0x100000001B3; i = i + 1; }
+    h = h ^ (h >> 32);
+    var s = h & (PW_HASH - 1);
+    var w = 0;
+    while (1 == 1) {
+        w = _pw_get(_pw_slot, s);
+        if (w == 0) { return PW_NONE; }
+        if (_pw_get(_pw_len, w - 1) == n) {
+            if (memeq(_pw_get(_pw_ptr, w - 1), p, n) == 1) { return w - 1; }
+        }
+        s = (s + 1) & (PW_HASH - 1);
+    }
+    return PW_NONE;
+}
+
+# The file at `path`, whole, NUL-terminated; its length to *out_len.
+fn _pw_file(path, out_len): i64 {
+    var fd = file_open(path, 0, 0);
+    if (fd < 0) { _pw_die("cannot open ", path); }
+    var size = xlseek(fd, 0, 2);
+    file_close(fd);
+    if (size < 0) { _pw_die("cannot read ", path); }
+    var buf = alloc(size + 1);
+    if (buf == 0) { _pw_die("out of memory for ", path); }
+    if (size > 0) {
+        if (file_read_all(path, buf, size) != size) { _pw_die("cannot read ", path); }
+    }
+    store8(buf + size, 0);
+    store64(out_len, size);
+    return buf;
+}
+
+fn _pw_eol(p, at, end): i64 {
+    while (at < end) { if (load8(p + at) == 10) { return at; } at = at + 1; }
+    return end;
+}
+
+fn _pw_dup(p, a, b): i64 {
+    var c = alloc(b - a + 1);
+    memcpy(c, p + a, b - a);
+    store8(c + (b - a), 0);
+    return c;
+}
+
+fn _pw_blank(c): i64 { return (c == 32) | (c == 9) | (c == 13); }
+
+# --- the texts --------------------------------------------------------------------
+
+# Where `what` begins in [at, end) of p, or PW_NONE.
+fn _pw_seek(p, at, end, what: cstring): i64 {
+    var n = strlen(what);
+    while (at + n <= end) {
+        if (load8(p + at) == load8(what)) { if (memeq(p + at, what, n) == 1) { return at; } }
+        at = at + 1;
+    }
+    return PW_NONE;
+}
+
+# The author of a text: the rest of its line "Author: ...", or its path.
+fn _pw_author(p, len, path): i64 {
+    var at = 0;
+    var e = 0;
+    while (at < len) {
+        e = _pw_eol(p, at, len);
+        if (e - at > 8) {
+            if (memeq(p + at, "Author: ", 8) == 1) {
+                while (e > at + 8 && _pw_blank(load8(p + e - 1)) == 1) { e = e - 1; }
+                return _pw_dup(p, at + 8, e);
+            }
+        }
+        at = e + 1;
+    }
+    return path;
+}
+
+# What kind of character begins at p + i, and its bytes to *out_n:
+# 1 an ASCII letter, 2 another letter or a digit, 3 an apostrophe, 4 a sentence can begin
+# after it, 5 a space or an emphasis mark, 6 a new line, 0 anything else.
+fn _pw_kind(p, i, end, out_n): i64 {
+    var c = load8(p + i);
+    store64(out_n, 1);
+    if (c < 128) {
+        if ((c | 32) >= 97 && (c | 32) <= 122) { return 1; }
+        if (c >= 48 && c <= 57) { return 2; }
+        if (c == 39) { return 3; }
+        if (c == 10) { return 6; }
+        if (c == 32 || c == 9 || c == 13 || c == 95 || c == 42) { return 5; }
+        # . ! ? : ; " ( ) [ ] -
+        if (c == 46 || c == 33 || c == 63 || c == 58 || c == 59 || c == 34) { return 4; }
+        if (c == 40 || c == 41 || c == 91 || c == 93 || c == 45) { return 4; }
+        return 0;
+    }
+    var n = 1;
+    while (i + n < end && (load8(p + i + n) & 192) == 128) { n = n + 1; }
+    store64(out_n, n);
+    if (n == 3 && c == 226 && load8(p + i + 1) == 128) {
+        var d = load8(p + i + 2);
+        if (d == 152 || d == 153) { return 3; }                  # single quotes
+        if (d == 148 || d == 156 || d == 157) { return 4; }      # em dash, double quotes
+        return 0;
+    }
+    if (n == 2 && c >= 195) {
+        if (c == 195 && (load8(p + i + 1) == 151 || load8(p + i + 1) == 183)) { return 0; }   # x and /
+        return 2;
+    }
+    return 0;
+}
+
+# Count the words of [at, end) into _pw_count, and the capitals into _pw_mid and _pw_cap.
+# A word is ASCII letters, with apostrophes inside: a run that holds a digit or an accented
+# letter is no word of this dictionary. Returns how many words there were.
+fn _pw_count_text(p, at, end): i64 {
+    var word[256];
+    var kn[8];
+    var total = 0;
+    var start = 1;           # a sentence may begin here
+    var lines = 0;           # new lines since the last visible character
+    var k = 0;
+    var n = 0;
+    var plain = 0;
+    var cap = 0;
+    var c = 0;
+    var w = 0;
+    while (at < end) {
+        k = _pw_kind(p, at, end, &kn);
+        if (k == 1 || k == 2) {
+            n = 0;
+            plain = 1;
+            c = load8(p + at);
+            cap = (c >= 65) & (c <= 90);
+            while (at < end) {
+                k = _pw_kind(p, at, end, &kn);
+                if (k == 3) {
+                    # inside a word only: a letter must follow
+                    var q = at + load64(&kn);
+                    if (q >= end) { break; }
+                    var k2 = _pw_kind(p, q, end, &kn);
+                    if (k2 != 1 && k2 != 2) { break; }
+                    if (n < 255) { store8(&word + n, 39); }
+                    n = n + 1;
+                    at = q;
+                    continue;
+                }
+                if (k == 2) { plain = 0; }
+                if (k != 1 && k != 2) { break; }
+                if (n < 255) { store8(&word + n, load8(p + at) | 32); }
+                n = n + 1;
+                at = at + load64(&kn);
+            }
+            if (plain == 1 && n < 255) {
+                w = _pw_word(&word, n);
+                _pw_set(_pw_count, w, _pw_get(_pw_count, w) + 1);
+                total = total + 1;
+                if (start == 0) {
+                    _pw_set(_pw_mid, w, _pw_get(_pw_mid, w) + 1);
+                    if (cap == 1) { _pw_set(_pw_cap, w, _pw_get(_pw_cap, w) + 1); }
+                }
+            }
+            start = 0;
+            lines = 0;
+            continue;
+        }
+        if (k == 6) {
+            lines = lines + 1;
+            if (lines >= 2) { start = 1; }
+        } else {
+            if (k == 5) {
+                if (load8(p + at) != 13) { lines = 0; }
+            } else {
+                lines = 0;
+                start = (k == 4) | (k == 3);
+            }
+        }
+        at = at + load64(&kn);
+    }
+    return total;
+}
+
+# Count one file: its body when it has Project Gutenberg's markers, else all of it.
+fn _pw_count_file(p, len, path): i64 {
+    var a = _pw_seek(p, 0, len, "*** START OF TH");
+    if (a == PW_NONE) { return _pw_count_text(p, 0, len); }
+    a = _pw_seek(p, a + 3, len, "***");
+    if (a == PW_NONE) { _pw_die("a start marker without its end in ", path); }
+    var b = _pw_seek(p, a + 3, len, "*** END OF TH");
+    if (b == PW_NONE) { _pw_die("no end marker in ", path); }
+    return _pw_count_text(p, a + 3, b);
+}
+
+# --- the dictionaries ---------------------------------------------------------------
+
+# Read `path` (our list or the CMU file) into the table. ours: 1 for our list.
+fn _pw_dictionary(path, ours): i64 {
+    var cell[8];
+    var p = _pw_file(path, &cell);
+    var len = load64(&cell);
+    var at = 0;
+    var words = 0;
+    while (at < len) {
+        var e = _pw_eol(p, at, len);
+        var next = e + 1;
+        var i = at;
+        # comments: ";;;" in our list, " #..." in CMU's
+        if (e - at >= 3 && memeq(p + at, ";;;", 3) == 1) { at = next; continue; }
+        while (i < e) {
+            if (load8(p + i) == 35 && i > at) { e = i; break; }
+            i = i + 1;
+        }
+        i = at;
+        while (i < e && _pw_blank(load8(p + i)) == 0) { i = i + 1; }
+        var we = i;
+        while (i < e && _pw_blank(load8(p + i)) == 1) { i = i + 1; }
+        while (e > i && _pw_blank(load8(p + e - 1)) == 1) { e = e - 1; }
+        if (we > at && e > i) {
+            # the variant marker, "(2)"
+            if (load8(p + we - 1) == 41) {
+                var b = we - 2;
+                while (b > at && load8(p + b) >= 48 && load8(p + b) <= 57) { b = b - 1; }
+                if (b > at && b < we - 2 && load8(p + b) == 40) { we = b; }
+            }
+            var lower = shbdk_lower_n(p + at, we - at);
+            var w = _pw_word(lower, strlen(lower));
+            var pron = _pw_dup(p, i, e);
+            if (ours == 1) {
+                if (_pw_get(_pw_ours, w) == 0) { _pw_set(_pw_ours, w, pron); words = words + 1; }
+            } else {
+                if (_pw_get(_pw_cmu, w) == 0) { _pw_set(_pw_cmu, w, vec_new()); words = words + 1; }
+                vec_push(_pw_get(_pw_cmu, w), pron);
+            }
+        }
+        at = next;
+    }
+    return words;
+}
+
+# data/word-choices.txt. A line it cannot use stops the program.
+fn _pw_choices(path): i64 {
+    var cell[8];
+    var p = _pw_file(path, &cell);
+    var len = load64(&cell);
+    var at = 0;
+    while (at < len) {
+        var e = _pw_eol(p, at, len);
+        var next = e + 1;
+        while (e > at && _pw_blank(load8(p + e - 1)) == 1) { e = e - 1; }
+        if (e == at || load8(p + at) == 35) { at = next; continue; }
+        var mark = load8(p + at);
+        if (e - at < 3 || load8(p + at + 1) != 32) { _pw_die("word-choices.txt: ", _pw_dup(p, at, e)); }
+        var i = at + 2;
+        while (i < e && load8(p + i) != 32) { i = i + 1; }
+        var w = _pw_word(p + at + 2, i - at - 2);
+        var used = 0;
+        if (mark == 45 && i == e) { _pw_set(_pw_out, w, 1); used = 1; }                       # -
+        if (mark == 43 && i == e && _pw_get(_pw_cmu, w) != 0) { _pw_set(_pw_in, w, 1); used = 1; }   # +
+        if (mark == 61 && e - i > 2) {                                                        # =
+            _pw_set(_pw_own, w, _pw_dup(p, i + 2, e));
+            _pw_set(_pw_in, w, 1);
+            used = 1;
+        }
+        if (mark >= 49 && mark <= 57 && i == e && _pw_get(_pw_cmu, w) != 0) {
+            if (mark - 48 <= vec_len(_pw_get(_pw_cmu, w))) { _pw_set(_pw_variant, w, mark - 48); used = 1; }
+        }
+        if (used == 0) { _pw_die("word-choices.txt: ", _pw_dup(p, at, e)); }
+        at = next;
+    }
+    return 0;
+}
+
+# --- which pronunciation -------------------------------------------------------------
+
+# Our pronunciation of the word [w, w + n) followed by `tail` (a cstr), or 0.
+fn _pw_ours_of(w, n, tail: cstring): i64 {
+    var buf[256];
+    var t = strlen(tail);
+    if (n < 1 || n + t > 255) { return 0; }
+    memcpy(&buf, w, n);
+    memcpy(&buf + n, tail, t);
+    var i = _pw_find(&buf, n + t);
+    if (i == PW_NONE) { return 0; }
+    return _pw_get(_pw_ours, i);
+}
+
+fn _pw_ends(w, n, suffix: cstring): i64 {
+    var s = strlen(suffix);
+    if (n <= s + 1) { return 0; }
+    return memeq(w + n - s, suffix, s);
+}
+
+# Our pronunciation of what `w` was made from ("carry" for "carried"), or 0.
+fn _pw_base(w, n): i64 {
+    var r = 0;
+    if (n > 2 && memeq(w + n - 2, "'s", 2) == 1) {
+        r = _pw_ours_of(w, n - 2, "");
+        if (r != 0) { return r; }
+    }
+    var suffixes = "ingly\0edly\0ing\0ers\0ies\0ied\0ier\0ily\0ed\0er\0es\0ly\0s\0";
+    var at = 0;
+    while (load8(suffixes + at) != 0) {
+        var suf = suffixes + at;
+        var sl = strlen(suf);
+        at = at + sl + 1;
+        if (_pw_ends(w, n, suf) == 0) { continue; }
+        var b = n - sl;
+        if (sl == 3 && load8(suf) == 105 && load8(suf + 1) != 110) {       # ies ied ier ily
+            r = _pw_ours_of(w, b, "y");
+            if (r != 0) { return r; }
+            continue;
+        }
+        r = _pw_ours_of(w, b, "");
+        if (r != 0) { return r; }
+        if (streq(suf, "s") == 0 && streq(suf, "ly") == 0) {
+            r = _pw_ours_of(w, b, "e");
+            if (r != 0) { return r; }
+        }
+        if (b > 2 && load8(w + b - 1) == load8(w + b - 2)) {
+            r = _pw_ours_of(w, b - 1, "");
+            if (r != 0) { return r; }
+        }
+    }
+    return 0;
+}
+
+# How many symbols two pronunciations have in common from the start.
+fn _pw_common(a, b): i64 {
+    var n = 0;
+    var i = 0;
+    while (1 == 1) {
+        var x = load8(a + i);
+        var y = load8(b + i);
+        var xe = (x == 0) | (x == 32);
+        var ye = (y == 0) | (y == 32);
+        if (xe == 1 && ye == 1) {
+            n = n + 1;
+            if (x == 0 || y == 0) { return n; }
+        } else {
+            if (x != y) { return n; }
+        }
+        i = i + 1;
+    }
+    return n;
+}
+
+fn _pw_pron(w): i64 {
+    if (_pw_get(_pw_own, w) != 0) { return _pw_get(_pw_own, w); }
+    var v = _pw_get(_pw_cmu, w);
+    if (_pw_get(_pw_variant, w) != 0) { return vec_get(v, _pw_get(_pw_variant, w) - 1); }
+    var best = vec_get(v, 0);
+    if (vec_len(v) == 1) { return best; }
+    var base = _pw_base(_pw_get(_pw_ptr, w), _pw_get(_pw_len, w));
+    if (base == 0) { return best; }
+    var most = _pw_common(best, base);
+    var i = 1;
+    while (i < vec_len(v)) {
+        var c = _pw_common(vec_get(v, i), base);
+        if (c > most) { most = c; best = vec_get(v, i); }
+        i = i + 1;
+    }
+    return best;
+}
+
+# --- the choice ------------------------------------------------------------------------
+
+# The square root of x, rounded down.
+fn _pw_isqrt(x): i64 {
+    if (x < 2) { return x; }
+    var r = x;
+    var y = (x + 1) / 2;
+    while (y < r) { r = y; y = (r + x / r) / 2; }
+    return r;
+}
+
+fn _pw_before(a, b, by_score): i64 {
+    if (by_score == 1) {
+        var x = _pw_get(_pw_score, a);
+        var y = _pw_get(_pw_score, b);
+        if (x != y) { return x > y; }
+    }
+    var p = _pw_get(_pw_ptr, a);
+    var q = _pw_get(_pw_ptr, b);
+    var i = 0;
+    while (load8(p + i) == load8(q + i) && load8(p + i) != 0) { i = i + 1; }
+    return load8(p + i) < load8(q + i);
+}
+
+# Sort the n word numbers at a: by score, the highest first, or by their letters.
+fn _pw_sort(a, n, by_score): i64 {
+    var gap = 1;
+    while (gap < n / 3) { gap = gap * 3 + 1; }
+    while (gap > 0) {
+        var i = gap;
+        while (i < n) {
+            var x = _pw_get(a, i);
+            var j = i;
+            while (j >= gap && _pw_before(x, _pw_get(a, j - gap), by_score) == 1) {
+                _pw_set(a, j, _pw_get(a, j - gap));
+                j = j - gap;
+            }
+            _pw_set(a, j, x);
+            i = i + 1;
+        }
+        gap = gap / 3;
+    }
+    return 0;
+}
+
+# argv[from..] as texts: score every word. Returns how many authors they have.
+fn _pw_score_texts(from): i64 {
+    var cell[8];
+    var n = argc() - from;
+    var files = alloc(n * 8);
+    var lens = alloc(n * 8);
+    var authors = alloc(n * 8);
+    var done = _pw_zeroed(n * 8);
+    var i = 0;
+    while (i < n) {
+        _pw_set(files, i, _pw_file(argv(from + i), &cell));
+        _pw_set(lens, i, load64(&cell));
+        _pw_set(authors, i, _pw_author(_pw_get(files, i), load64(&cell), argv(from + i)));
+        i = i + 1;
+    }
+    var people = 0;
+    i = 0;
+    while (i < n) {
+        if (_pw_get(done, i) == 1) { i = i + 1; continue; }
+        var total = 0;
+        var j = i;
+        while (j < n) {
+            if (streq(_pw_get(authors, j), _pw_get(authors, i)) == 1) {
+                total = total + _pw_count_file(_pw_get(files, j), _pw_get(lens, j), argv(from + j));
+                _pw_set(done, j, 1);
+            }
+            j = j + 1;
+        }
+        var w = 0;
+        while (w < _pw_n) {
+            var c = _pw_get(_pw_count, w);
+            if (c > 0) {
+                _pw_set(_pw_score, w, _pw_get(_pw_score, w) + _pw_isqrt(c * 1000000000000 / total));
+                _pw_set(_pw_authors, w, _pw_get(_pw_authors, w) + 1);
+                _pw_set(_pw_count, w, 0);
+            }
+            w = w + 1;
+        }
+        people = people + 1;
+        i = i + 1;
+    }
+    return people;
+}
+
+# 1 when the texts give a reason to add word w.
+fn _pw_wanted(w): i64 {
+    if (_pw_get(_pw_cmu, w) == 0 || _pw_get(_pw_ours, w) != 0) { return 0; }
+    if (_pw_get(_pw_out, w) == 1 || _pw_get(_pw_len, w) < 2) { return 0; }
+    var need = 2;
+    if (_pw_get(_pw_cap, w) * 10 > _pw_get(_pw_mid, w) * 7) { need = 3; }
+    return _pw_get(_pw_authors, w) >= need;
+}
+
+fn _pw_say_count(what: cstring, n): i64 {
+    var sb = str_builder_new();
+    str_builder_add_cstr(sb, what);
+    str_builder_add_cstr(sb, ": ");
+    str_builder_add_int(sb, n);
+    str_builder_add_cstr(sb, "\n");
+    var s = str_builder_build(sb);
+    sys_write(2, str_data(s), str_len(s));
+    return 0;
+}
+
+fn _pw_pick(): i64 {
+    var most = 0;
+    var i = 0;
+    var digits = argv(3);
+    while (load8(digits + i) >= 48 && load8(digits + i) <= 57 && i < 7) {
+        most = most * 10 + load8(digits + i) - 48;
+        i = i + 1;
+    }
+    if (i == 0 || load8(digits + i) != 0) { _pw_die("not a number of words: ", digits); }
+
+    _pw_say_count("words we have", _pw_dictionary("data/cmudict-5k.txt", 1));
+    _pw_say_count("words in the CMU dictionary", _pw_dictionary(argv(2), 0));
+    _pw_choices("data/word-choices.txt");
+    _pw_say_count("authors", _pw_score_texts(4));
+
+    var list = alloc((_pw_n + 1) * 8);
+    var n = 0;
+    var w = 0;
+    while (w < _pw_n) {
+        if (_pw_wanted(w) == 1) { _pw_set(list, n, w); n = n + 1; }
+        w = w + 1;
+    }
+    _pw_say_count("words the texts ask for", n);
+    _pw_sort(list, n, 1);
+    if (n > most) { n = most; }
+    _pw_say_count("taken", n);
+    # those put in by hand, unless they are among them or we have them
+    i = 0;
+    while (i < n) { _pw_set(_pw_in, _pw_get(list, i), 0); i = i + 1; }
+    var by_count = n;
+    w = 0;
+    while (w < _pw_n) {
+        if (_pw_get(_pw_in, w) == 1 && _pw_get(_pw_ours, w) == 0) { _pw_set(list, n, w); n = n + 1; }
+        w = w + 1;
+    }
+    _pw_say_count("put in by hand", n - by_count);
+    _pw_sort(list, n, 0);
+
+    var sb = str_builder_new();
+    i = 0;
+    while (i < n) {
+        w = _pw_get(list, i);
+        str_builder_add_cstr(sb, _pw_get(_pw_ptr, w));
+        str_builder_add_cstr(sb, "  ");
+        str_builder_add_cstr(sb, _pw_pron(w));
+        str_builder_add_cstr(sb, "\n");
+        i = i + 1;
+    }
+    var s = str_builder_build(sb);
+    if (file_write(1, str_data(s), str_len(s)) != str_len(s)) { _pw_die("cannot write the list", ""); }
+    return 0;
+}
+
+# println prints a number unless it knows that it has a text.
+fn _pw_say(s: cstring): i64 { return println(s); }
+
+fn _pw_percent(sb, part, whole): i64 {
+    var t = 0;
+    if (whole > 0) { t = (part * 1000 + whole / 2) / whole; }
+    str_builder_add_int(sb, t / 10);
+    str_builder_add_cstr(sb, ".");
+    str_builder_add_int(sb, t % 10);
+    str_builder_add_cstr(sb, " %");
+    return 0;
+}
+
+fn _pw_coverage(): i64 {
+    var cell[8];
+    _pw_dictionary("data/cmudict-5k.txt", 1);
+    var all = 0;
+    var all_ours = 0;
+    var i = 2;
+    while (i < argc()) {
+        var p = _pw_file(argv(i), &cell);
+        var total = _pw_count_file(p, load64(&cell), argv(i));
+        var ours = 0;
+        var w = 0;
+        while (w < _pw_n) {
+            if (_pw_get(_pw_ours, w) != 0) { ours = ours + _pw_get(_pw_count, w); }
+            _pw_set(_pw_count, w, 0);
+            w = w + 1;
+        }
+        var sb = str_builder_new();
+        _pw_percent(sb, ours, total);
+        str_builder_add_cstr(sb, " of ");
+        str_builder_add_int(sb, total);
+        str_builder_add_cstr(sb, " words, ");
+        str_builder_add_cstr(sb, argv(i));
+        _pw_say(str_cstr(str_builder_build(sb)));
+        all = all + total;
+        all_ours = all_ours + ours;
+        i = i + 1;
+    }
+    var sum = str_builder_new();
+    _pw_percent(sum, all_ours, all);
+    str_builder_add_cstr(sum, " of all ");
+    str_builder_add_int(sum, all);
+    str_builder_add_cstr(sum, " words");
+    _pw_say(str_cstr(str_builder_build(sum)));
+    return 0;
+}
+
+fn main() {
+    alloc_init();
+    args_init();
+    var todo = 0;
+    if (argc() > 4) { if (streq(argv(1), "pick") == 1) { todo = 1; } }
+    if (argc() > 2) { if (streq(argv(1), "coverage") == 1) { todo = 2; } }
+    if (todo == 0) {
+        println("usage: pick_words pick CMUDICT COUNT TEXT...");
+        println("       pick_words coverage TEXT...");
+        return 1;
+    }
+    _pw_ptr = _pw_zeroed(PW_CAP * 8);
+    _pw_len = _pw_zeroed(PW_CAP * 8);
+    _pw_slot = _pw_zeroed(PW_HASH * 8);
+    _pw_count = _pw_zeroed(PW_CAP * 8);
+    _pw_mid = _pw_zeroed(PW_CAP * 8);
+    _pw_cap = _pw_zeroed(PW_CAP * 8);
+    _pw_score = _pw_zeroed(PW_CAP * 8);
+    _pw_authors = _pw_zeroed(PW_CAP * 8);
+    _pw_ours = _pw_zeroed(PW_CAP * 8);
+    _pw_cmu = _pw_zeroed(PW_CAP * 8);
+    _pw_out = _pw_zeroed(PW_CAP * 8);
+    _pw_in = _pw_zeroed(PW_CAP * 8);
+    _pw_variant = _pw_zeroed(PW_CAP * 8);
+    _pw_own = _pw_zeroed(PW_CAP * 8);
+    if (todo == 1) { return _pw_pick(); }
+    return _pw_coverage();
+}
+
+var r = main();
+syscall(SYS_EXIT, r);

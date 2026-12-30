@@ -26,7 +26,7 @@ pull its bundle module:
 ```toml
 [deps.shabdakosh]
 git = "https://github.com/MacCracken/shabdakosh.git"   # or a local checkout: path = "../shabdakosh"
-tag = "3.3.0"
+tag = "3.4.0"
 modules = ["dist/shabdakosh.cyr"]
 ```
 
@@ -115,9 +115,9 @@ include "lib/shabdakosh.cyr"
 fn main(): i64 {
     alloc_init();
 
-    # Built-in English dictionary — 10,617 generated entries.
+    # Built-in English dictionary — 22,985 generated entries.
     var dict = shbdk_dict_english();
-    println_int(shbdk_dict_len(dict));          # -> 10617
+    println_int(shbdk_dict_len(dict));          # -> 22985
 
     # Script detection (varna-backed): "hello" is Latin script.
     println(shbdk_detect_script("hello"));       # -> Latn
@@ -135,7 +135,7 @@ Build and run it the same way any Cyrius binary is built:
 cyrius deps
 cyrius build src/main.cyr build/myapp
 ./build/myapp
-# 10617
+# 22985
 # Latn
 ```
 
@@ -161,7 +161,7 @@ Other core dictionary entry points (all in `src/dictionary/mod.cyr`):
 | Function | Returns |
 |---|---|
 | `shbdk_dict_new()` | empty dictionary handle |
-| `shbdk_dict_english()` | full English dict (10,617 entries) |
+| `shbdk_dict_english()` | full English dict (22,985 entries) |
 | `shbdk_dict_english_minimal()` | small built-in dict (fast, for tests) |
 | `shbdk_dict_len(d)` | base entry count |
 | `shbdk_dict_user_len(d)` | user-overlay entry count |
@@ -208,7 +208,7 @@ functions use `0 == ok`.
 Alongside the bundle, shabdakosh ships `dist/shabdakosh.deps` — a small
 auto-generated sidecar (written by `cyrius distlib`, consumed by `cyrius deps`)
 that lists the **stdlib folds** the bundle needs beyond what its other dependencies
-bring. For shabdakosh 3.3.0 that is one:
+bring. For shabdakosh 3.4.0 that is one:
 
 ```
 unicode

@@ -1,0 +1,538 @@
+# word-choices.txt: decisions about words that programs/pick_words.cyr cannot make by counting.
+#
+#   - WORD          leave it out
+#   + WORD          put it in, however rare it is in the texts, as the CMU dictionary says it
+#   2 WORD          take the CMU dictionary's second pronunciation (or 1, 3, ...)
+#   = WORD  PH ...  say it like this: the CMU dictionary lacks it, or has a slip
+#
+# The words from the CMU dictionary stay under its notice, LICENSE-CMUDICT.
+
+# --- left out -------------------------------------------------------------------
+# Abbreviations whose first pronunciation is another word, or the name of the letters
+- st
+- vs
+- md
+- hr
+- mm
+- ms
+- id
+- uv
+- fm
+- rpm
+- mit
+- oct
+- nov
+- dec
+- sec
+- gen
+- gov
+- maj
+- res
+- rec
+- sup
+- sci
+- com
+- mon
+- ave
+- isbn
+# Roman numerals
+- vi
+- xi
+# Pieces of words and of foreign names
+- ce
+- th
+- ca
+- ay
+- ne
+- ve
+- im
+- le
+- os
+- ar
+- se
+- sa
+- na
+- fe
+- fi
+- es
+- et
+- el
+- en
+- si
+- li
+- da
+- mi
+- au
+- mo
+- des
+- der
+- del
+- und
+- nez
+- las
+- les
+- das
+- ami
+- rea
+- mun
+- ing
+- que
+- dauber
+- dogged
+
+# --- which of several pronunciations --------------------------------------------
+# The more common reading in the texts
+2 lives
+2 tears
+3 uses
+2 records
+1 closer
+1 attributes
+1 protested
+1 estimates
+1 surveyed
+1 surveying
+1 prayers
+1 abuses
+1 excuses
+2 recall
+2 conflicts
+2 imports
+2 insults
+2 refund
+2 delegates
+2 moped
+2 updates
+3 invalid
+2 dr
+3 de
+2 hertz
+# The vowel of "cause" and "author", as in the rest of the list
+2 caught
+2 august
+2 awe
+2 awesome
+2 causeway
+# The base word's sounds, where the longest match misses them
+1 differently
+
+# --- our own --------------------------------------------------------------------
+# Slips in the CMU dictionary, set right from its own base word
+= re  R IY1
+= houses  HH AW1 Z IH0 Z
+= growling  G R AW1 L IH0 NG
+= writhed  R AY1 DH D
+= writhing  R AY1 DH IH0 NG
+= writhe  R AY1 DH
+= yelped  Y EH1 L P T
+= tramps  T R AE1 M P S
+= ceaselessly  S IY1 S L AH0 S L IY0
+= deliciously  D IH0 L IH1 SH AH0 S L IY0
+= plaintively  P L EY1 N T IH0 V L IY0
+= crocuses  K R OW1 K AH0 S IH0 Z
+= interpreting  IH0 N T ER1 P R AH0 T IH0 NG
+= identifiers  AY0 D EH1 N T AH0 F AY2 ER0 Z
+= stowing  S T OW1 IH0 NG
+= supplemented  S AH1 P L AH0 M EH2 N T IH0 D
+= expressionless  IH0 K S P R EH1 SH AH0 N L AH0 S
+= undertaken  AH2 N D ER0 T EY1 K AH0 N
+= undertaking  AH2 N D ER0 T EY1 K IH0 NG
+= undertakings  AH2 N D ER0 T EY1 K IH0 NG Z
+= synapse  S IH1 N AE2 P S
+= synapses  S IH1 N AE2 P S IH0 Z
+= bot  B AA1 T
+= alt  AO1 L T
+= audio  AO1 D IY0 OW2
+= tawny  T AO1 N IY0
+= talkin  T AO1 K AH0 N
+= cauliflower  K AO1 L AH0 F L AW2 ER0
+= auxiliary  AO0 G Z IH1 L Y ER0 IY0
+= augmented  AO0 G M EH1 N T IH0 D
+= augustus  AO0 G AH1 S T AH0 S
+= uber  UW1 B ER0
+= rewind  R IY0 W AY1 N D
+= boolean  B UW1 L IY0 AH0 N
+# The vowel of our own base word: "fall", "want", "fever"
+= falling  F AO1 L IH0 NG
+= fallen  F AO1 L AH0 N
+= befallen  B AH0 F AO1 L AH0 N
+= pall  P AO1 L
+= faltered  F AO1 L T ER0 D
+= frogs  F R AO1 G Z
+= fostering  F AO1 S T ER0 IH0 NG
+= wanted  W AA1 N T IH0 D
+= swamped  S W AA1 M P T
+= solemnly  S AA1 L AH0 M L IY0
+= dissolving  D IH0 Z AA1 L V IH0 NG
+= feverishly  F IY1 V ER0 IH0 SH L IY0
+# Words the CMU dictionary lacks
+= logins  L AO1 G IH2 N Z
+= podcasts  P AA1 D K AE2 S T S
+= rebooted  R IY0 B UW1 T IH0 D
+= rebooting  R IY0 B UW1 T IH0 NG
+= gigahertz  G IH1 G AH0 HH ER2 T S
+= recursion  R IH0 K ER1 ZH AH0 N
+= decrypt  D IY0 K R IH1 P T
+= decrypted  D IY0 K R IH1 P T IH0 D
+= filenames  F AY1 L N EY2 M Z
+= hostname  HH OW1 S T N EY2 M
+= config  K AA1 N F IH0 G
+= json  JH EY1 S AH0 N
+= https  EY2 CH T IY2 T IY2 P IY2 EH1 S
+= gpu  JH IY2 P IY2 Y UW1
+= covid  K OW1 V IH0 D
+= passcode  P AE1 S K OW2 D
+= checkbox  CH EH1 K B AA2 K S
+= webcam  W EH1 B K AE2 M
+= touchscreen  T AH1 CH S K R IY2 N
+= workspaces  W ER1 K S P EY2 S IH0 Z
+= chatbot  CH AE1 T B AA2 T
+= chatbots  CH AE1 T B AA2 T S
+= unmute  AH0 N M Y UW1 T
+= unmuted  AH0 N M Y UW1 T IH0 D
+= scrolled  S K R OW1 L D
+= smoothie  S M UW1 DH IY0
+= smoothies  S M UW1 DH IY0 Z
+= authenticator  AO0 TH EH1 N T IH0 K EY2 T ER0
+= authenticators  AO0 TH EH1 N T IH0 K EY2 T ER0 Z
+
+# --- put in by hand --------------------------------------------------------------
+# What the public-domain texts are too old or too bookish for: today's things, food,
+# clothes and jobs, units, ordinals, places, and the words shabda writes out for a
+# currency sign, "12th" and the like
++ admin
++ album
++ albums
++ alexa
++ allergies
++ amazon
++ android
++ antibiotics
++ antivirus
++ api
++ apps
++ argentina
++ arizona
++ arrays
++ astronauts
++ atlanta
++ avatar
++ avatars
++ backpacks
++ backups
++ bangladesh
++ basketball
++ bathrooms
++ bathtub
++ beijing
++ belgium
++ bicycles
++ bike
++ bikes
++ blog
++ blogs
++ blueberries
++ blueberry
++ bluetooth
++ blvd
++ bookmarks
++ bookshelf
++ boyfriend
++ bra
++ brazil
++ brazilian
++ brooklyn
++ brownie
++ brownies
++ browsers
++ burgers
++ bytes
++ calendars
++ calorie
++ cappuccino
++ cashier
++ celsius
++ charger
++ chargers
++ clicks
++ comets
++ commits
++ configured
++ connecticut
++ coupon
++ coupons
++ cpu
++ crayons
++ crunchy
++ dads
++ dancers
++ databases
++ deadlines
++ debugging
++ decibels
++ deleting
++ delhi
++ deliveries
++ dentist
++ desktops
++ directories
++ discounts
++ dishwasher
++ docker
++ dolphins
++ downloaded
++ downloading
++ downloads
++ driveway
++ drones
++ dvd
++ eighteenth
++ eighties
++ elvis
++ emails
++ emoticon
++ ethiopia
++ euro
++ euros
++ facebook
++ filename
++ firefighters
++ firewall
++ folders
++ fortieth
++ fourteenth
++ gigabyte
++ gigabytes
++ girlfriend
++ google
++ grandma
++ guitars
++ hackers
++ halloween
++ hashtag
++ headphones
++ helicopters
++ hertz
++ highlighted
++ hindi
++ hockey
++ houston
++ hurricanes
++ ibuprofen
++ icons
++ idaho
++ inbox
++ indonesia
++ influenza
++ integers
++ invoices
++ ipad
++ iphone
++ javascript
++ jordan
++ journalists
++ karaoke
++ kenya
++ keyboards
++ kilobyte
++ kilobytes
++ kilogram
++ kilograms
++ kiwi
++ laptops
++ lego
++ linux
++ liter
++ madrid
++ malaysia
++ malware
++ margarine
++ markers
++ mayonnaise
++ megabyte
++ megabytes
++ megahertz
++ memo
++ memos
++ miami
++ microphones
++ microsoft
++ milligram
++ milligrams
++ milliliter
++ milliliters
++ millimeters
++ minecraft
++ minnesota
++ mittens
++ modem
++ modules
++ moms
++ montana
++ motorcycle
++ motorcycles
++ mower
++ mph
++ mugs
++ museums
++ musicians
++ napkins
++ netflix
++ nigeria
++ nineties
++ nostril
++ notebooks
++ notifications
++ octopus
++ ok
++ oklahoma
++ olympics
++ oops
++ pajamas
++ pancakes
++ pandemic
++ pasta
++ pasting
++ penguins
++ photographers
++ pixels
++ pizzas
++ playlist
++ playlists
++ plugin
++ plugins
++ pokemon
++ policewoman
++ portugal
++ postcard
++ rapper
++ reboot
++ rectangle
++ rectangles
++ recursive
++ redo
++ refund
++ restart
++ restarted
++ restarting
++ robotic
++ robotics
++ roommate
++ roommates
++ router
++ routers
++ salty
++ sausages
++ scanners
++ screenshot
++ screenshots
++ scrolling
++ selfie
++ senators
++ settings
++ sgt
++ shampoo
++ sharks
++ shortcut
++ shortcuts
++ shrimp
++ shutdown
++ sidebar
++ singers
++ sixteenth
++ skype
++ slider
++ smartphone
++ smartphones
++ sneakers
++ snowstorm
++ spaghetti
++ spam
++ spreadsheet
++ spreadsheets
++ stapler
++ startup
++ startups
++ subtitles
++ sunglasses
++ supermarket
++ sweaters
++ sydney
++ syria
++ tablespoons
++ teaspoons
++ telescopes
++ template
++ templates
++ terabyte
++ terabytes
++ texted
++ texting
++ thailand
++ thermostat
++ thirteenth
++ thirtieth
++ thunderstorms
++ timer
++ timers
++ timezone
++ toddler
++ toddlers
++ toggle
++ toggled
++ toilets
++ toolbar
++ toothbrush
++ toothpaste
++ tornadoes
++ toronto
++ triangles
++ tsunami
++ tuna
++ turkeys
++ twelfth
++ twitter
++ umbrellas
++ underwear
++ uninstall
++ upload
++ uploaded
++ uploading
++ uploads
++ url
++ urls
++ usb
++ username
++ usernames
++ utah
++ vaccinated
++ vaccines
++ vegas
++ videos
++ vodka
++ voicemail
++ volts
++ voter
++ waffle
++ wallpaper
++ wallpapers
++ webpage
++ websites
++ weekends
++ whales
++ whiskey
++ widget
++ widgets
++ wifi
++ wikipedia
++ workspace
++ wow
++ wyoming
++ x-ray
++ yep
++ yikes
++ yogurt
++ youtube
++ yummy
++ zebra
++ zoom

@@ -39,7 +39,7 @@ alloc_init();
 test_group("lookups build no dictionary (perfect hash, no load)");
 assert_neq(shbdk_static_lookup("hello"), 0, "hello found");
 assert_eq(shbdk_static_lookup("zxqvbnm"), 0, "a miss");
-assert_eq(shbdk_static_len(), 10617, "len is the generated count");
+assert_eq(shbdk_static_len(), 22985, "len is the generated count");
 assert_eq(_SHBDK_STATIC_DICT, 0, "the cached dict was never built");
 
 # ================================================================
@@ -87,7 +87,7 @@ while (ci < vec_len(sp)) {
 # ================================================================
 # 3.1.2: the whole key set, entry for entry. Every word of the dynamic dictionary is
 # found through the perfect hash with a deep-equal entry, and len matches, so the
-# table is a bijection over the 10,617 keys.
+# table is a bijection over the 22,985 keys.
 test_group("every word: static entry == dynamic entry");
 var keys = map_keys(shbdk_dict_entries(dynamic));
 var nk = vec_len(keys);
@@ -229,7 +229,7 @@ assert_eq(pfx_hit, 0, "none of them finds the longer key");
 # ================================================================
 test_group("shbdk_static_dict() is still a full dict handle");
 var sd = shbdk_static_dict();
-assert_eq(shbdk_dict_len(sd), 10617, "built on request");
+assert_eq(shbdk_dict_len(sd), 22985, "built on request");
 assert_eq(shbdk_static_dict(), sd, "and cached");
 var sd_hello = shbdk_dict_lookup_entry(sd, "hello");
 assert_eq(shbdk_dict_entry_eq(sd_hello, shbdk_static_lookup_entry("hello")), 1, "same entries as the lookups");

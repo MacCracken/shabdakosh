@@ -17,55 +17,16 @@ the CHANGELOG under 3.1.2, and **M3**, the retirement of `rust-old/`, under 3.1.
 
 ## Start here
 
-### 1. Grow the word list by how often words are used
-
-**Wrong today.** The list has 10,617 words. "heard", "himself", "nothing", "eyes", "better" and
-"together" are not among them. On 15 public-domain books, 1.93 million running words, it covers
-80.5 %; the full CMU dictionary covers 98.1 % (2026-12-22). shabda has to guess the rest from their
-spelling and is wrong about half the time, so about one spoken word in fifteen has a wrong sound.
-
-**Approach.** Take pronunciations only from [the CMU
-dictionary](https://raw.githubusercontent.com/cmusphinx/cmudict/master/cmudict.dict) (126,052
-different words), and add the most frequent missing words. Count them in public-domain texts, so
-that no frequency list with a licence of its own is needed. Leave out rare names, and keep names
-that occur in ordinary text. Chosen on half of the books and tested on the other half:
-
-| Words added | Running words covered |
-|---|---|
-| none | 80.5 % (all 15 books) |
-| 2,000 | 91.2 to 92.4 % |
-| 5,000 | 93.9 to 94.9 % |
-| 10,000 | 95.5 to 96.3 % |
-
-**What it costs.** A word takes about 30 bytes of data and 5 of hash table. With 10,000 more,
-`_cmudict_data.cyr` goes from 326 KB to about 630 KB, under the 1 MB that `cyrius distlib` reads of
-one module. The bundle goes from 714 KB to about 1.06 MB, and the hash table, 58 KB today, doubles.
-Programs grow by about 0.3 MB.
-
-**First step.** A small program beside `gen_cmudict.cyr` that reads word counts and the CMU file,
-and prints the additions in the format of `data/`. Begin with the first 2,000 and read through them
-by eye.
-
-**Done when**
-
-- coverage of text the words were not chosen from is at least 95 %, which takes about 10,000 words,
-  and "heard", "hears", "himself", "eyes" and "nothing" are in;
-- no existing entry changes, and the generator still refuses a bad line;
-- the time to build the dictionary (8.8 ms today), the lookup time and the size of the bundle are in
-  [`docs/benchmarks.md`](../benchmarks.md), before and after;
-- the header of `data/cmudict-5k.txt` gives the true number of words and says how they were chosen;
-- each consumer (shabda, vansh, hoosh, dhvani) has been built against the new bundle before the
-  release.
-
-Tell shabda when it ships: its measurements start again from the new list. **Tried:** the list was cut to 10,617 words in the Rust original, and at 283 KB the
-module was over the limit of that time, 256 KB.
+Nothing is waiting to be started. 3.4.0 grew the word list
+([how](../guides/growing-the-word-list.md)). What comes next is under *Waiting*, or is shabda's: regular inflections of
+words that no list has.
 
 ## Waiting
 
-- **A denser packing of the word data.** Waits for a decision to go beyond about 25,000 words. A
-  phoneme is stored as a decimal number and a comma ("34,10,43"). One character for each would bring
-  a word's data from 30 bytes to about 20, so 40,000 words would fit where 25,000 fit now. First
-  step: change the encoder in `gen_cmudict.cyr` and the reader in `cmudict.cyr` together. Done when
+- **A denser packing of the word data.** Waits for a decision to go beyond about 24,500 words: the 22,985
+  fill 29 of the 31 pieces that the generator allows. A phoneme is stored as a decimal number and a comma
+  ("34,10,43"). One character for each would bring a word's data from 30 bytes to about 20, so 36,000
+  words would fit where 24,500 fit now. First step: change the encoder in `gen_cmudict.cyr` and the reader in `cmudict.cyr` together. Done when
   a dump of all entries is identical and `_cmudict_data.cyr` is at least 30 % smaller.
 - **Stress from IPA, X-SAMPA, PLS and SSML.** Waits for a program that loads such a dictionary for
   speech; shabda's roadmap lists it. The readers drop the marks ˈ and ˌ, so those words have no

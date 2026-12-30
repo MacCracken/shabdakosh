@@ -1,7 +1,7 @@
 # 001 — The phoneme↔IPA bridge, and what `dict.validate()` reports
 
 **Status**: current as of 3.3.0 (2026-12-24), measured on varna 2.7.0. English `validate()`
-flags **none of the 10,617** entries. It flagged 5,468 through 3.1.2 and 3,113 from 3.1.3 to
+flags **none of the 22,985** entries. It flagged 5,468 through 3.1.2 and 3,113 from 3.1.3 to
 3.2.0, and those 3,113 were a gap in varna's English inventory, which varna 2.7.0 filled.
 
 ## The bridge

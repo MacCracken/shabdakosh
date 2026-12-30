@@ -4,7 +4,7 @@
 # variant pronunciations per base word (via a hashmap, like build.rs's BTreeMap),
 # and emits src/dictionary/_cmudict_data.cyr as chunked packed-string globals +
 # a piece accessor (one module — `cyrius distlib`'s per-module read cap is 1 MB
-# since 6.4.10, so the ~326 KB data no longer needs sharding). Unlike build.rs
+# since 6.4.10, so the data (~694 KB) needs no sharding). Unlike build.rs
 # (which had to DUPLICATE the ARPABET table
 # because build scripts can't import the crate), this generator INCLUDES the
 # ported src/arpabet.cyr and reuses shbdk_arpabet_to_phoneme_with_stress — one
@@ -496,7 +496,7 @@ fn main() {
 
     # ---- emit src/dictionary/_cmudict_data.cyr (single file) ----
     # Since toolchain 6.4.10 raised `cyrius distlib`'s per-module read cap 256 KB ->
-    # 1 MB, the ~326 KB data lives in ONE module again (no sharding). Pieces are
+    # 1 MB, the data (~694 KB) lives in ONE module again (no sharding). Pieces are
     # still ~24 KB string-literal globals; the COUNT global + accessor follow.
     # 3.1.3: sized to the input (the packed form is never more than ~2x the text, and
     # an escaped byte takes 4); was a fixed 1 MB with no bound check

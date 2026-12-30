@@ -146,7 +146,7 @@ file_close(fb_fd);
 assert_eq(fb_map, 0, "the file cannot be mapped");
 assert_neq(fb, 0, "lazy_open opens it all the same");
 assert_streq(fb_why, "", "with no reason to report");
-assert_eq(shbdk_lazy_len(fb), 10617, "every word is there");
+assert_eq(shbdk_lazy_len(fb), 22985, "every word is there");
 # the next open maps it, except on AGNOS
 assert_eq(shbdk_dict_diff_len(shbdk_dict_diff(fb, shbdk_lazy_open(_EN_BIN))), 0,
   "and the same dictionary as the next open gives");
